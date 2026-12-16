@@ -1,6 +1,6 @@
 {
-  "name": "MGD: Water Treatment Incremental",
-  "short_name": "MGD Plant",
+  "name": "H2Oh No!: Water Treatment Incremental",
+  "short_name": "H2Oh No!",
   "start_url": "index.html",
   "display": "standalone",
   "orientation": "portrait",
