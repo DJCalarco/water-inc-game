@@ -1,0 +1,10 @@
+{
+  "name": "MGD: Water Treatment Incremental",
+  "short_name": "MGD Plant",
+  "start_url": "index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1117",
+  "theme_color": "#0b1117",
+  "icons": []
+}
