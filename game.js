@@ -1,4 +1,4 @@
-/* MGD: Water Treatment Incremental - v4 Core Engine */
+/* MGD: Water Treatment Incremental - v5 Core Engine */
 
 const CYLINDERS = [
   { name: "Byson Model 1900 Shallow Pitcher", oz: 19, gal: 0.1484375, cost: 0 },
@@ -142,28 +142,46 @@ const CHEM_GEAR = [
 
 const SCADA_CHALLENGES = [
   {
+    id: "t1_manual",
+    tier: 1,
+    name: "Tier 1: Manual Priming (100 Strokes)",
+    reqText: "Perform 100 individual hand-pump strokes.",
+    desc: "Reward: Unlocks permanent +5% Hand Pump Surge effectiveness (Total +10% flow surge)."
+  },
+  {
     id: "scada_pumps",
-    name: "PLC Pump Sequencer (Auto-Buy Pumps)",
-    reqText: "Reach 10,000 lifetime gallons pumped (or pass 2 CEU questions).",
-    desc: "Automatically purchases affordable hand-pump cylinders and extraction pumps every second."
+    tier: 1,
+    name: "Tier 1: PLC Pump Sequencer",
+    reqText: "Reach 10,000 lifetime gallons pumped (or answer 3 unique CEU questions).",
+    desc: "Reward: Automatically purchases affordable hand-pump cylinders and extraction pumps."
   },
   {
     id: "scada_pid",
-    name: "Closed-Loop Chlorine PID Controller",
-    reqText: "Dial in 12.5% Hypo within 1.00 - 1.50 mg/L Free Residual across 3 weather shifts.",
-    desc: "Automatically adjusts your Stunner peristaltic feeder to hold a 1.25 mg/L free chlorine residual during storms."
+    tier: 2,
+    name: "Tier 2: Closed-Loop Chlorine PID Controller",
+    reqText: "Complete all Tier 1 challenges, then hit 1.00 - 1.50 mg/L Free Residual across 3 weather shifts.",
+    desc: "Reward: Automatically adjusts your Stunner feeder to hold a 1.25 mg/L free chlorine residual."
   },
   {
     id: "scada_train",
-    name: "Automated Filter & Backwash Sequencer",
-    reqText: "Reach 0.25 MGD plant flow with at least 1 Greensand Filter installed.",
-    desc: "Automatically installs Treatment Train upgrades whenever utility cash exceeds unit cost."
+    tier: 2,
+    name: "Tier 2: Automated Filter & Backwash Sequencer",
+    reqText: "Complete all Tier 1 challenges, then reach 0.25 MGD with at least 1 Greensand Filter.",
+    desc: "Reward: Automatically installs Treatment Train upgrades whenever cash exceeds unit cost."
+  },
+  {
+    id: "t3_endurance",
+    tier: 3,
+    name: "Tier 3: Endurance Operator (1,000 Strokes)",
+    reqText: "Complete all Tier 2 challenges, then reach 1,000 total hand-pump strokes.",
+    desc: "Reward: Permanent +10% All Plant Flow bonus across all license resets."
   },
   {
     id: "scada_prestige",
-    name: "SCADA Auto-License Relay",
-    reqText: "Accumulate 15 Operator License Credits (Class C Certification).",
-    desc: "Automatically submits DEP License Upgrade paperwork when pending credits reach +5."
+    tier: 3,
+    name: "Tier 3: SCADA Auto-License Relay",
+    reqText: "Complete all Tier 2 challenges, then accumulate 15 Operator License Credits.",
+    desc: "Reward: Automatically submits DEP License Upgrade paperwork when pending credits reach +5."
   }
 ];
 
@@ -220,6 +238,120 @@ const QUIZ_BANK = [
     opts: ["1.0 MOhm-cm", "10.0 MOhm-cm", "18.2 MOhm-cm", "50.0 MOhm-cm"],
     ans: 2,
     exp: "Type I Ultrapure water reaches 18.2 MOhm-cm resistivity."
+  },
+  {
+    q: "How many gallons are in 1 cubic foot of water?",
+    opts: ["8.34 gal", "7.48 gal", "62.4 gal", "12.0 gal"],
+    ans: 1,
+    exp: "1 cubic foot of water holds 7.48 gallons."
+  },
+  {
+    q: "What is the EPA Maximum Contaminant Level (MCL) for Nitrate (as N) in drinking water?",
+    opts: ["1.0 mg/L", "4.0 mg/L", "10 mg/L", "20 mg/L"],
+    ans: 2,
+    exp: "The federal MCL for nitrate as nitrogen is 10 mg/L."
+  },
+  {
+    q: "A 12.5% sodium hypochlorite solution contains approximately how many pounds of available chlorine per gallon?",
+    opts: ["0.52 lbs/gal", "1.04 lbs/gal", "2.08 lbs/gal", "8.34 lbs/gal"],
+    ans: 1,
+    exp: "12.5% hypo is roughly 1.04 lbs available Cl2 per gallon."
+  },
+  {
+    q: "How many minutes are in one 24-hour day for GPM-to-GPD conversions?",
+    opts: ["720 min", "1,200 min", "1,440 min", "86,400 min"],
+    ans: 2,
+    exp: "24 hours x 60 minutes = 1,440 minutes/day."
+  },
+  {
+    q: "A clearwell holds 150,000 gallons and flow is 250 GPM. What is the theoretical detention time?",
+    opts: ["6 hours", "10 hours", "12 hours", "24 hours"],
+    ans: 1,
+    exp: "150,000 gal / 250 GPM = 600 min = 10 hours."
+  },
+  {
+    q: "Which test method is most commonly used in the field to measure free and total chlorine residual?",
+    opts: ["Jar test", "DPD colorimetric", "Titration for hardness", "Nephelometry"],
+    ans: 1,
+    exp: "DPD colorimetric testing is standard for free and total chlorine."
+  },
+  {
+    q: "What is the primary purpose of adding alum or PACl during coagulation?",
+    opts: ["Raise pH", "Kill viruses", "Neutralize particle charges to form floc", "Remove hardness"],
+    ans: 2,
+    exp: "Coagulants destabilize negatively charged colloids so they clump into floc."
+  },
+  {
+    q: "What unit is used to express turbidity measured by a nephelometer?",
+    opts: ["mg/L", "NTU", "ppm", "psi"],
+    ans: 1,
+    exp: "Turbidity is measured in Nephelometric Turbidity Units (NTU)."
+  },
+  {
+    q: "If pressure at a hydrant drops from 60 psi to 30 psi, how many feet of head was lost?",
+    opts: ["30 ft", "69.3 ft", "13.0 ft", "90 ft"],
+    ans: 1,
+    exp: "1 psi = 2.31 ft of head. 30 psi x 2.31 = 69.3 ft."
+  },
+  {
+    q: "Which chemical is typically used to regenerate manganese greensand filter media?",
+    opts: ["Sodium hydroxide", "Potassium permanganate (KMnO4)", "Hydrochloric acid", "Ferric chloride"],
+    ans: 1,
+    exp: "KMnO4 oxidizes iron/manganese and regenerates greensand media."
+  },
+  {
+    q: "What is the minimum distribution system pressure generally required under normal operating conditions?",
+    opts: ["10 psi", "20 psi", "40 psi", "60 psi"],
+    ans: 1,
+    exp: "Most primacy agencies require at least 20 psi at all points during peak demand/fire flow."
+  },
+  {
+    q: "Under the Total Coliform Rule, what action level triggers a Level 1 assessment if exceeded?",
+    opts: ["Zero detections allowed", "5.0% positive monthly samples (>=40 samples/mo)", "25% positive", "1.0 mg/L"],
+    ans: 1,
+    exp: "Exceeding 5.0% total coliform-positive samples triggers a Level 1 assessment."
+  },
+  {
+    q: "CT value in disinfection compliance stands for:",
+    opts: ["Chlorine x Temperature", "Concentration x Contact Time", "Coagulation x Turbidity", "Clearwell x Throughput"],
+    ans: 1,
+    exp: "CT = Disinfectant Concentration (mg/L) x Contact Time (minutes)."
+  },
+  {
+    q: "What is the primary cause of red water complaints from iron in a distribution system?",
+    opts: ["High pH above 9.0", "Excess chlorine residual", "Corrosion / unoxidized soluble iron", "Too much fluoride"],
+    ans: 2,
+    exp: "Oxidized iron (ferric) precipitates out and discolors water."
+  },
+  {
+    q: "A 1.0 mg/L concentration is equivalent to which ratio?",
+    opts: ["1 part per hundred", "1 part per thousand", "1 part per million (ppm)", "1 part per billion (ppb)"],
+    ans: 2,
+    exp: "1 mg/L = 1 part per million (ppm) in dilute aqueous solutions."
+  },
+  {
+    q: "What is the recommended minimum free chlorine residual at the far ends of a distribution system?",
+    opts: ["0.0 mg/L", "0.2 mg/L", "1.5 mg/L", "4.0 mg/L"],
+    ans: 1,
+    exp: "EPA/state rules generally require detectable residual (commonly >= 0.2 mg/L free Cl2)."
+  },
+  {
+    q: "Which of the following is the primary disinfection byproduct (DBP) class regulated under the Stage 2 DBP Rule?",
+    opts: ["Nitrates", "Trihalomethanes (TTHMs) & HAA5", "Sulfates", "Calcium carbonate"],
+    ans: 1,
+    exp: "TTHMs and HAA5 form when chlorine reacts with natural organic matter."
+  },
+  {
+    q: "What lab test is used to determine the optimum coagulant dose for changing raw water turbidity?",
+    opts: ["BOD test", "Jar test", "Secchi disk", "Sieve analysis"],
+    ans: 1,
+    exp: "Jar testing simulates plant rapid mix, flocculation, and settling at lab scale."
+  },
+  {
+    q: "How many gallons of water weigh 1,000 pounds?",
+    opts: ["100 gal", "119.9 gal", "133.7 gal", "250 gal"],
+    ans: 1,
+    exp: "1,000 lbs / 8.34 lbs/gal = 119.9 gallons."
   }
 ];
 
@@ -227,6 +359,7 @@ const DEFAULT_STATE = {
   water: 0,
   cash: 0,
   lifetimeWater: 0,
+  totalStrokes: 0,
   cylinderIdx: 0,
   pumps: {
     ghouls_10gs05: 0,
@@ -257,675 +390,14 @@ const DEFAULT_STATE = {
   stormsDialedCount: 0,
   lastStormScoredIdx: -1,
   scadaUnlocked: {
+    t1_manual: false,
     scada_pumps: false,
     scada_pid: false,
     scada_train: false,
+    t3_endurance: false,
     scada_prestige: false
   },
   scadaEnabled: {
+    t1_manual: true,
     scada_pumps: true,
-    scada_pid: true,
-    scada_train: true,
-    scada_prestige: false
-  },
-  credits: 0,
-  stateAgency: "PA",
-  ceuCount: 0,
-  quizIdx: 0,
-  nextQuizTime: 0,
-  lastTick: Date.now()
-};
-
-let state = loadState();
-
-function loadState() {
-  try {
-    const raw = localStorage.getItem("mgd_water_save_v4");
-    if (!raw) return structuredClone(DEFAULT_STATE);
-    const parsed = JSON.parse(raw);
-    return {
-      ...structuredClone(DEFAULT_STATE),
-      ...parsed,
-      pumps: { ...DEFAULT_STATE.pumps, ...(parsed.pumps || {}) },
-      train: { ...DEFAULT_STATE.train, ...(parsed.train || {}) },
-      gear: { ...DEFAULT_STATE.gear, ...(parsed.gear || {}) },
-      scadaUnlocked: { ...DEFAULT_STATE.scadaUnlocked, ...(parsed.scadaUnlocked || {}) },
-      scadaEnabled: { ...DEFAULT_STATE.scadaEnabled, ...(parsed.scadaEnabled || {}) }
-    };
-  } catch (e) {
-    return structuredClone(DEFAULT_STATE);
-  }
-}
-
-function saveState() {
-  state.lastTick = Date.now();
-  localStorage.setItem("mgd_water_save_v4", JSON.stringify(state));
-}
-
-function showToast(msg) {
-  const t = document.getElementById("toast");
-  if (!t) return;
-  t.textContent = msg;
-  t.style.display = "block";
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(function() { t.style.display = "none"; }, 4200);
-}
-
-/* Hydraulic & Treatment Math */
-function getGpmMultiplier() {
-  let mult = 1 + (state.credits * 0.25);
-  if (state.stateAgency === "OH" || state.stateAgency === "TX") mult *= 1.15;
-  mult *= (1 + state.ceuCount * 0.10);
-  return mult;
-}
-
-function getTotalGPM() {
-  let baseGpm = 0;
-  for (const p of PUMPS) {
-    baseGpm += (state.pumps[p.id] || 0) * p.gpm;
-  }
-  return baseGpm * getGpmMultiplier();
-}
-
-function getFreeResidual() {
-  const weather = WEATHER_EVENTS[state.weatherIdx % WEATHER_EVENTS.length];
-  return state.targetDose - weather.demand;
-}
-
-function isResidualInTarget() {
-  const res = getFreeResidual();
-  return res >= 1.0 && res <= 1.5;
-}
-
-function getMunicipalRatePerGallon() {
-  let rate = 1.50;
-
-  if (state.gear.stunner_45) {
-    if (isResidualInTarget()) {
-      rate *= 1.75;
-    } else if (getFreeResidual() > 0) {
-      rate *= 1.15;
-    }
-  }
-  if (state.gear.golvibond_md100) rate *= 1.50;
-  if (state.gear.hax_2100q) rate *= 1.75;
-  if (state.gear.stunner_85) rate *= 2.00;
-  if (state.gear.hax_tu5300) rate *= 2.50;
-
-  for (const tr of TRAIN_STAGES) {
-    const cnt = state.train[tr.id] || 0;
-    if (cnt > 0) {
-      rate *= Math.pow(tr.rateMult, cnt);
-    }
-  }
-
-  rate *= (1 + state.credits * 0.20);
-  if (state.stateAgency === "PA" || state.stateAgency === "NJ" || state.stateAgency === "CA") {
-    rate *= 1.15;
-  }
-  rate *= (1 + state.ceuCount * 0.10);
-  return rate;
-}
-
-function getEffectiveRatePerGallon() {
-  const muniRate = getMunicipalRatePerGallon();
-  const filters = state.train.dual_filter || 0;
-  if (filters < 6 || state.upwDiversion <= 0) {
-    return muniRate;
-  }
-  const divFrac = state.upwDiversion / 100;
-  const upwRate = muniRate * 18.0 * 0.75;
-  return (muniRate * (1 - divFrac)) + (upwRate * divFrac);
-}
-
-function getPendingCredits() {
-  if (state.lifetimeWater < 50000) return 0;
-  return Math.floor(Math.sqrt(state.lifetimeWater / 50000));
-}
-
-function getCurrentRank() {
-  let rank = DEP_RANKS[0].title;
-  for (const r of DEP_RANKS) {
-    if (state.credits >= r.minCredits) rank = r.title;
-  }
-  return rank;
-}
-
-function fmtNum(n) {
-  if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
-  if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
-  if (n >= 1e4) return (n / 1e3).toFixed(1) + "K";
-  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-}
-
-function fmtMoney(n) {
-  if (n >= 1e9) return "$" + (n / 1e9).toFixed(2) + "B";
-  if (n >= 1e6) return "$" + (n / 1e6).toFixed(2) + "M";
-  if (n >= 1e4) return "$" + (n / 1e3).toFixed(2) + "K";
-  return "$" + n.toFixed(2);
-}
-
-/* Actions */
-function strokePump() {
-  const cyl = CYLINDERS[state.cylinderIdx] || CYLINDERS[0];
-  state.water += cyl.gal;
-  state.lifetimeWater += cyl.gal;
-  updateUI();
-}
-
-function sellWater() {
-  if (state.water <= 0) return;
-  const payout = state.water * getEffectiveRatePerGallon();
-  state.cash += payout;
-  state.water = 0;
-  updateUI();
-}
-
-function toggleAutoSell() {
-  if (!state.gear.auto_meter) return;
-  state.autoSellOn = !state.autoSellOn;
-  updateUI();
-}
-
-function upgradeCylinder() {
-  const next = CYLINDERS[state.cylinderIdx + 1];
-  if (!next || state.cash < next.cost) return;
-  state.cash -= next.cost;
-  state.cylinderIdx += 1;
-  showToast("Upgraded hand pump to " + next.name + "!");
-  updateUI();
-}
-
-function buyPump(id) {
-  const p = PUMPS.find(function(x) { return x.id === id; });
-  if (!p) return;
-  const owned = state.pumps[id] || 0;
-  const cost = p.baseCost * Math.pow(p.costMult, owned);
-  if (state.cash < cost) return;
-  state.cash -= cost;
-  state.pumps[id] = owned + 1;
-  updateUI();
-}
-
-function buyTrainStage(id) {
-  const tr = TRAIN_STAGES.find(function(x) { return x.id === id; });
-  if (!tr) return;
-  const owned = state.train[id] || 0;
-  const cost = tr.baseCost * Math.pow(tr.costMult, owned);
-  if (state.cash < cost) return;
-  state.cash -= cost;
-  state.train[id] = owned + 1;
-  updateUI();
-}
-
-function buyGear(id) {
-  const g = CHEM_GEAR.find(function(x) { return x.id === id; });
-  if (!g || state.gear[id] || state.cash < g.cost) return;
-  state.cash -= g.cost;
-  state.gear[id] = true;
-  if (id === "auto_meter") {
-    state.autoSellOn = true;
-    showToast("Badger M25 Inline Totalizer installed! Auto-Meter enabled.");
-  } else {
-    showToast("Installed " + g.name + "!");
-  }
-  updateUI();
-}
-
-function toggleScada(id) {
-  if (!state.scadaUnlocked[id]) return;
-  state.scadaEnabled[id] = !state.scadaEnabled[id];
-  updateUI();
-}
-
-function triggerPrestige(isAuto) {
-  const pending = getPendingCredits();
-  if (pending <= 0) return;
-  state.credits += pending;
-  state.water = 0;
-  state.cash = 0;
-  state.lifetimeWater = 0;
-  state.cylinderIdx = 0;
-  for (const p of PUMPS) state.pumps[p.id] = 0;
-  for (const tr of TRAIN_STAGES) state.train[tr.id] = 0;
-  state.upwDiversion = 0;
-  for (const g of CHEM_GEAR) state.gear[g.id] = false;
-  state.autoSellOn = false;
-  saveState();
-  showToast((isAuto ? "SCADA Auto-License: " : "License Upgraded! ") + "Earned +" + pending + " Operator License Credits.");
-  updateUI();
-}
-
-function answerQuiz(optIdx) {
-  const q = QUIZ_BANK[state.quizIdx % QUIZ_BANK.length];
-  if (optIdx === q.ans) {
-    state.ceuCount += 1;
-    showToast("Correct! +10% CEU Efficiency. " + q.exp);
-  } else {
-    showToast("Incorrect. " + q.exp);
-  }
-  state.quizIdx = (state.quizIdx + 1) % QUIZ_BANK.length;
-  state.nextQuizTime = Date.now() + 15000;
-  renderQuiz();
-  updateUI();
-}
-
-/* Offline Progress */
-function applyOfflineProgress() {
-  const now = Date.now();
-  const elapsedSec = Math.max(0, (now - (state.lastTick || now)) / 1000);
-  if (elapsedSec > 5) {
-    const gpm = getTotalGPM();
-    if (gpm > 0) {
-      const gallonsEarned = (gpm / 60) * elapsedSec;
-      state.lifetimeWater += gallonsEarned;
-      if (state.gear.auto_meter && state.autoSellOn) {
-        const cashEarned = gallonsEarned * getEffectiveRatePerGallon();
-        state.cash += cashEarned;
-        showToast("Offline " + Math.floor(elapsedSec / 60) + "m: Treated & sold " + fmtNum(gallonsEarned) + " gal for " + fmtMoney(cashEarned) + ".");
-      } else {
-        state.water += gallonsEarned;
-        showToast("Offline " + Math.floor(elapsedSec / 60) + "m: Pumped " + fmtNum(gallonsEarned) + " gal into storage.");
-      }
-    }
-  }
-  state.lastTick = now;
-}
-
-/* Challenge Checks & SCADA Automation */
-function checkScadaChallenges() {
-  const gpm = getTotalGPM();
-  const mgd = (gpm * 1440) / 1e6;
-
-  if (!state.scadaUnlocked.scada_pumps && (state.lifetimeWater >= 10000 || state.ceuCount >= 2)) {
-    state.scadaUnlocked.scada_pumps = true;
-    showToast("SCADA Unlocked: PLC Pump Sequencer (Auto-Buy Pumps)!");
-  }
-
-  if (state.gear.stunner_45 && isResidualInTarget() && state.lastStormScoredIdx !== state.weatherIdx) {
-    state.lastStormScoredIdx = state.weatherIdx;
-    state.stormsDialedCount += 1;
-    if (!state.scadaUnlocked.scada_pid && state.stormsDialedCount >= 3) {
-      state.scadaUnlocked.scada_pid = true;
-      showToast("SCADA Unlocked: Closed-Loop Chlorine PID Controller!");
-    }
-  }
-
-  if (!state.scadaUnlocked.scada_train && mgd >= 0.25 && (state.train.greensand || 0) >= 1) {
-    state.scadaUnlocked.scada_train = true;
-    showToast("SCADA Unlocked: Automated Filter & Backwash Sequencer!");
-  }
-
-  if (!state.scadaUnlocked.scada_prestige && state.credits >= 15) {
-    state.scadaUnlocked.scada_prestige = true;
-    showToast("SCADA Unlocked: SCADA Auto-License Relay!");
-  }
-}
-
-function runScadaAutomation() {
-  if (state.scadaUnlocked.scada_pid && state.scadaEnabled.scada_pid && state.gear.stunner_45) {
-    const weather = WEATHER_EVENTS[state.weatherIdx % WEATHER_EVENTS.length];
-    const idealDose = Math.min(6.0, Math.max(0.5, Number((weather.demand + 1.25).toFixed(1))));
-    if (state.targetDose !== idealDose) {
-      state.targetDose = idealDose;
-      const slider = document.getElementById("dose-slider");
-      if (slider) slider.value = idealDose;
-    }
-  }
-
-  if (state.scadaUnlocked.scada_pumps && state.scadaEnabled.scada_pumps) {
-    const nextCyl = CYLINDERS[state.cylinderIdx + 1];
-    if (nextCyl && state.cash >= nextCyl.cost) {
-      upgradeCylinder();
-    }
-    for (let i = PUMPS.length - 1; i >= 0; i--) {
-      const p = PUMPS[i];
-      const owned = state.pumps[p.id] || 0;
-      const cost = p.baseCost * Math.pow(p.costMult, owned);
-      if (state.cash >= cost) {
-        buyPump(p.id);
-        break;
-      }
-    }
-  }
-
-  if (state.scadaUnlocked.scada_train && state.scadaEnabled.scada_train) {
-    for (let i = TRAIN_STAGES.length - 1; i >= 0; i--) {
-      const tr = TRAIN_STAGES[i];
-      const owned = state.train[tr.id] || 0;
-      const cost = tr.baseCost * Math.pow(tr.costMult, owned);
-      if (state.cash >= cost) {
-        buyTrainStage(tr.id);
-        break;
-      }
-    }
-  }
-
-  if (state.scadaUnlocked.scada_prestige && state.scadaEnabled.scada_prestige) {
-    if (getPendingCredits() >= 5) {
-      triggerPrestige(true);
-    }
-  }
-}
-
-/* Rendering */
-function renderStaticLists() {
-  const pumpList = document.getElementById("pump-list");
-  let pumpHtml = "";
-  for (const p of PUMPS) {
-    const baseMgd = ((p.gpm * 1440) / 1e6).toFixed(4);
-    pumpHtml +=
-      '<div class="card">' +
-        '<div class="card-header">' +
-          '<span class="card-title">' + p.name + '</span>' +
-          '<span class="card-tag" id="cnt-' + p.id + '">Owned: 0</span>' +
-        '</div>' +
-        '<div class="card-desc">' + p.brandNote + ' | ' + p.desc + '</div>' +
-        '<div class="card-math" id="spec-' + p.id + '">Output: ' + p.gpm + ' GPM (' + baseMgd + ' MGD) each</div>' +
-        '<button class="btn-buy" id="buy-' + p.id + '" onclick="buyPump(\'' + p.id + '\')">' +
-          '<span>Install Unit (+' + p.gpm + ' GPM base)</span>' +
-          '<span id="cost-' + p.id + '">$0.00</span>' +
-        '</button>' +
-      '</div>';
-  }
-  pumpList.innerHTML = pumpHtml;
-
-  const trainList = document.getElementById("train-list");
-  let trainHtml = "";
-  for (const tr of TRAIN_STAGES) {
-    trainHtml +=
-      '<div class="card">' +
-        '<div class="card-header">' +
-          '<span class="card-title">' + tr.name + '</span>' +
-          '<span class="card-tag" id="tr-cnt-' + tr.id + '">Built: 0</span>' +
-        '</div>' +
-        '<div class="card-desc">' + tr.tag + ' | ' + tr.desc + '</div>' +
-        '<button class="btn-buy" id="buy-tr-' + tr.id + '" onclick="buyTrainStage(\'' + tr.id + '\')">' +
-          '<span>Construct Stage (' + tr.rateMult + 'x Rate)</span>' +
-          '<span id="tr-cost-' + tr.id + '">$0.00</span>' +
-        '</button>' +
-      '</div>';
-  }
-  trainList.innerHTML = trainHtml;
-
-  const chemList = document.getElementById("chem-list");
-  let chemHtml = "";
-  for (const g of CHEM_GEAR) {
-    chemHtml +=
-      '<div class="card">' +
-        '<div class="card-header">' +
-          '<span class="card-title">' + g.name + '</span>' +
-          '<span class="card-tag">' + g.tag + '</span>' +
-        '</div>' +
-        '<div class="card-desc">' + g.desc + '</div>' +
-        '<button class="btn-buy" id="buy-gear-' + g.id + '" onclick="buyGear(\'' + g.id + '\')">' +
-          '<span id="lbl-gear-' + g.id + '">Purchase Equipment</span>' +
-          '<span>' + fmtMoney(g.cost) + '</span>' +
-        '</button>' +
-      '</div>';
-  }
-  chemList.innerHTML = chemHtml;
-
-  const scadaList = document.getElementById("scada-list");
-  let scadaHtml = "";
-  for (const sc of SCADA_CHALLENGES) {
-    scadaHtml +=
-      '<div class="card">' +
-        '<div class="card-header">' +
-          '<span class="card-title">' + sc.name + '</span>' +
-          '<span class="card-tag" id="sc-status-' + sc.id + '">LOCKED</span>' +
-        '</div>' +
-        '<div class="card-desc">' + sc.desc + '</div>' +
-        '<div class="card-math">Unlock Challenge: ' + sc.reqText + '</div>' +
-        '<button class="btn-buy" id="sc-toggle-' + sc.id + '" onclick="toggleScada(\'' + sc.id + '\')" disabled>' +
-          '<span id="sc-btn-lbl-' + sc.id + '">Complete Challenge to Unlock</span>' +
-          '<span id="sc-btn-state-' + sc.id + '">OFF</span>' +
-        '</button>' +
-      '</div>';
-  }
-  scadaList.innerHTML = scadaHtml;
-}
-
-function renderQuiz() {
-  const container = document.getElementById("quiz-container");
-  if (!container) return;
-  const q = QUIZ_BANK[state.quizIdx % QUIZ_BANK.length];
-  let html = '<div style="font-size:13px; margin:8px 0; color:#fff;">' + q.q + '</div>';
-  for (let i = 0; i < q.opts.length; i++) {
-    html +=
-      '<button class="btn-buy" style="margin-top:6px;" onclick="answerQuiz(' + i + ')">' +
-        '<span>' + q.opts[i] + '</span>' +
-        '<span>Select</span>' +
-      '</button>';
-  }
-  container.innerHTML = html;
-}
-
-function updateUI() {
-  const cyl = CYLINDERS[state.cylinderIdx] || CYLINDERS[0];
-  const gpm = getTotalGPM();
-  const mgd = (gpm * 1440) / 1e6;
-  const effRate = getEffectiveRatePerGallon();
-  const flowMult = getGpmMultiplier();
-
-  document.getElementById("hdr-agency").textContent = state.stateAgency + " DEP // OPERATOR SCADA";
-  document.getElementById("hdr-license").textContent = state.credits + " License Credits";
-  document.getElementById("hdr-water").textContent = fmtNum(state.water) + " gal";
-  document.getElementById("hdr-flow").textContent = fmtNum(gpm) + " GPM (" + mgd.toFixed(4) + " MGD)";
-  document.getElementById("hdr-cash").textContent = fmtMoney(state.cash);
-  document.getElementById("hdr-rate").textContent = fmtMoney(effRate) + " / gal | " + flowMult.toFixed(2) + "x Flow";
-
-  /* Hand Pump Tab */
-  document.getElementById("cylinder-spec").textContent = cyl.name + " | " + cyl.oz + " oz (" + cyl.gal.toFixed(4) + " gal) / stroke";
-  document.getElementById("btn-stroke").textContent = "STROKE HAND PUMP (+" + cyl.gal.toFixed(4) + " gal)";
-  document.getElementById("btn-sell").textContent = "SELL WATER (" + fmtMoney(state.water * effRate) + ")";
-
-  const autoBtn = document.getElementById("btn-autosell");
-  if (!state.gear.auto_meter) {
-    autoBtn.textContent = "AUTO-METER: LOCKED";
-    autoBtn.disabled = true;
-  } else {
-    autoBtn.textContent = state.autoSellOn ? "AUTO-METER: ON" : "AUTO-METER: OFF";
-    autoBtn.disabled = false;
-  }
-
-  const cardCyl = document.getElementById("card-cylinder");
-  const nextCyl = CYLINDERS[state.cylinderIdx + 1];
-  if (nextCyl) {
-    cardCyl.innerHTML =
-      '<div class="card-header">' +
-        '<span class="card-title">' + nextCyl.name + '</span>' +
-        '<span class="card-tag">' + nextCyl.oz + ' oz / stroke</span>' +
-      '</div>' +
-      '<div class="card-desc">Upgrades manual stroke displacement to ' + nextCyl.gal.toFixed(4) + ' gal/stroke.</div>' +
-      '<button class="btn-buy" onclick="upgradeCylinder()" ' + (state.cash < nextCyl.cost ? 'disabled' : '') + '>' +
-        '<span>Upgrade Cylinder</span>' +
-        '<span>' + fmtMoney(nextCyl.cost) + '</span>' +
-      '</button>';
-  } else {
-    cardCyl.innerHTML =
-      '<div class="card-header">' +
-        '<span class="card-title">' + cyl.name + '</span>' +
-        '<span class="card-tag">MAXED</span>' +
-      '</div>' +
-      '<div class="card-desc">Maximum hand-pump displacement installed.</div>';
-  }
-
-  for (const p of PUMPS) {
-    const owned = state.pumps[p.id] || 0;
-    const cost = p.baseCost * Math.pow(p.costMult, owned);
-    const cntEl = document.getElementById("cnt-" + p.id);
-    const costEl = document.getElementById("cost-" + p.id);
-    const buyBtn = document.getElementById("buy-" + p.id);
-    if (cntEl) cntEl.textContent = "Owned: " + owned;
-    if (costEl) costEl.textContent = fmtMoney(cost);
-    if (buyBtn) buyBtn.disabled = state.cash < cost;
-  }
-
-  /* Train Tab */
-  for (const tr of TRAIN_STAGES) {
-    const owned = state.train[tr.id] || 0;
-    const cost = tr.baseCost * Math.pow(tr.costMult, owned);
-    const cntEl = document.getElementById("tr-cnt-" + tr.id);
-    const costEl = document.getElementById("tr-cost-" + tr.id);
-    const buyBtn = document.getElementById("buy-tr-" + tr.id);
-    if (cntEl) cntEl.textContent = "Built: " + owned;
-    if (costEl) costEl.textContent = fmtMoney(cost);
-    if (buyBtn) buyBtn.disabled = state.cash < cost;
-  }
-
-  const filters = state.train.dual_filter || 0;
-  const upwSlider = document.getElementById("upw-slider");
-  const upwStatus = document.getElementById("upw-status");
-  if (filters >= 6) {
-    upwSlider.disabled = false;
-    upwStatus.textContent = "ONLINE";
-  } else {
-    upwSlider.disabled = true;
-    upwStatus.textContent = "Requires 6 Dual-Media Filters";
-  }
-  document.getElementById("upw-div-display").textContent = state.upwDiversion + "%";
-  const divGpd = (gpm * 1440) * (state.upwDiversion / 100) * 0.75;
-  const upwRevPerSec = (divGpd / 86400) * (getMunicipalRatePerGallon() * 18.0);
-  document.getElementById("upw-math").innerHTML =
-    "Filters Installed: " + filters + " / 6<br />" +
-    "Ultrapure Output: " + fmtNum(divGpd) + " GPD (" + fmtMoney(upwRevPerSec) + "/sec)";
-
-  /* Chem Tab */
-  const weather = WEATHER_EVENTS[state.weatherIdx % WEATHER_EVENTS.length];
-  document.getElementById("weather-title").textContent = weather.name;
-  document.getElementById("weather-desc").textContent = weather.desc;
-  document.getElementById("chem-status").textContent = state.gear.stunner_45
-    ? (isResidualInTarget() ? "COMPLIANT (+75%)" : "OUT OF RANGE")
-    : "Feeder Not Installed";
-  document.getElementById("demand-math").textContent =
-    "Influent Cl2 Demand: " + weather.demand.toFixed(2) + " mg/L | Target Free Residual: 1.00 - 1.50 mg/L";
-  document.getElementById("dose-display").textContent = state.targetDose.toFixed(1) + " mg/L";
-
-  const lbsPerDay = mgd * state.targetDose * 8.34;
-  const hypoGpd = lbsPerDay / 1.04;
-  const freeRes = getFreeResidual();
-  document.getElementById("chem-math").innerHTML =
-    "Feed = " + mgd.toFixed(4) + " MGD x " + state.targetDose.toFixed(1) + " mg/L x 8.34 = " + lbsPerDay.toFixed(3) + " lbs/day<br />" +
-    "12.5% Hypo = " + hypoGpd.toFixed(3) + " GPD | Free Residual: " + freeRes.toFixed(2) + " mg/L";
-
-  for (const g of CHEM_GEAR) {
-    const owned = !!state.gear[g.id];
-    const buyBtn = document.getElementById("buy-gear-" + g.id);
-    const lbl = document.getElementById("lbl-gear-" + g.id);
-    if (lbl) lbl.textContent = owned ? "Installed" : "Purchase Equipment";
-    if (buyBtn) buyBtn.disabled = owned || state.cash < g.cost;
-  }
-
-  /* SCADA Tab */
-  for (const sc of SCADA_CHALLENGES) {
-    const unlocked = !!state.scadaUnlocked[sc.id];
-    const enabled = !!state.scadaEnabled[sc.id];
-    const statusEl = document.getElementById("sc-status-" + sc.id);
-    const btnEl = document.getElementById("sc-toggle-" + sc.id);
-    const lblEl = document.getElementById("sc-btn-lbl-" + sc.id);
-    const stateEl = document.getElementById("sc-btn-state-" + sc.id);
-    if (statusEl) statusEl.textContent = unlocked ? "UNLOCKED" : "LOCKED";
-    if (btnEl) btnEl.disabled = !unlocked;
-    if (lblEl) lblEl.textContent = unlocked ? "Toggle Relay" : "Complete Challenge to Unlock";
-    if (stateEl) stateEl.textContent = unlocked && enabled ? "ON" : "OFF";
-  }
-
-  /* License Tab */
-  const pending = getPendingCredits();
-  document.getElementById("dep-rank-title").textContent = getCurrentRank();
-  document.getElementById("dep-mult-tag").textContent = "+" + (state.credits * 25) + "% Flow / +" + (state.credits * 20) + "% Rate";
-  document.getElementById("dep-math").textContent =
-    "Lifetime Treated: " + fmtNum(state.lifetimeWater) + " gal | Pending Credits: +" + pending + " (Requires 50K gal)";
-  const prestigeBtn = document.getElementById("btn-prestige");
-  prestigeBtn.disabled = pending <= 0;
-  prestigeBtn.textContent = "APPLY FOR LICENSE UPGRADE (+" + pending + " CREDITS)";
-  document.getElementById("ceu-tag").textContent = "CEU Mult: " + (1 + state.ceuCount * 0.10).toFixed(2) + "x";
-}
-
-/* Initialization & Event Listeners */
-function bindEvents() {
-  document.getElementById("btn-stroke").addEventListener("click", strokePump);
-  document.getElementById("btn-sell").addEventListener("click", sellWater);
-  document.getElementById("btn-autosell").addEventListener("click", toggleAutoSell);
-  document.getElementById("btn-prestige").addEventListener("click", function() { triggerPrestige(false); });
-
-  const doseSlider = document.getElementById("dose-slider");
-  doseSlider.value = state.targetDose;
-  doseSlider.addEventListener("input", function(e) {
-    state.targetDose = parseFloat(e.target.value);
-    updateUI();
-  });
-
-  const upwSlider = document.getElementById("upw-slider");
-  upwSlider.value = state.upwDiversion;
-  upwSlider.addEventListener("input", function(e) {
-    state.upwDiversion = parseInt(e.target.value, 10) || 0;
-    updateUI();
-  });
-
-  const stateSelect = document.getElementById("state-select");
-  stateSelect.value = state.stateAgency;
-  stateSelect.addEventListener("change", function(e) {
-    state.stateAgency = e.target.value;
-    updateUI();
-  });
-
-  document.getElementById("btn-hard-reset").addEventListener("click", function() {
-    if (confirm("Wipe all save data and reset H2Oh No! completely?")) {
-      localStorage.removeItem("mgd_water_save_v4");
-      state = structuredClone(DEFAULT_STATE);
-      renderQuiz();
-      updateUI();
-      showToast("Save data wiped.");
-    }
-  });
-
-  const navBtns = document.querySelectorAll(".nav-btn");
-  navBtns.forEach(function(btn) {
-    btn.addEventListener("click", function() {
-      const targetId = btn.getAttribute("data-tab");
-      navBtns.forEach(function(b) { b.classList.remove("active"); });
-      document.querySelectorAll(".tab-view").forEach(function(tv) { tv.classList.remove("active"); });
-      btn.classList.add("active");
-      const targetEl = document.getElementById(targetId);
-      if (targetEl) targetEl.classList.add("active");
-    });
-  });
-}
-
-function gameTick() {
-  const now = Date.now();
-  const dt = Math.min(2, Math.max(0, (now - (state.lastTick || now)) / 1000));
-  state.lastTick = now;
-
-  if (now >= state.nextWeatherTime) {
-    state.weatherIdx = (state.weatherIdx + 1) % WEATHER_EVENTS.length;
-    state.nextWeatherTime = now + 90000;
-    showToast("Weather Shift: " + WEATHER_EVENTS[state.weatherIdx].name);
-  }
-
-  const gpm = getTotalGPM();
-  if (gpm > 0 && dt > 0) {
-    const galEarned = (gpm / 60) * dt;
-    state.lifetimeWater += galEarned;
-    if (state.gear.auto_meter && state.autoSellOn) {
-      state.cash += galEarned * getEffectiveRatePerGallon();
-    } else {
-      state.water += galEarned;
-    }
-  }
-
-  checkScadaChallenges();
-  runScadaAutomation();
-  updateUI();
-}
-
-renderStaticLists();
-renderQuiz();
-bindEvents();
-applyOfflineProgress();
-updateUI();
-
-setInterval(gameTick, 250);
-setInterval(saveState, 5000);
+    scada_pid:
