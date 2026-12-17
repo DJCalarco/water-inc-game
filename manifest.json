@@ -1,26 +1,61 @@
 {
+  "id": "/water-inc-game/",
   "name": "H2Oh No!",
   "short_name": "H2Oh No!",
-  "id": "./",
-  "start_url": "./index.html",
-  "scope": "./",
+  "description": "Manage water treatment operations, chemical dosing, and plant upgrades in this idle incremental game.",
+  "start_url": "/water-inc-game/",
+  "scope": "/water-inc-game/",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#0b1117",
-  "background_color": "#0b1117",
-  "description": "Manage water treatment operations, chemical dosing, and plant upgrades in this idle incremental game.",
+  "background_color": "#0b192c",
+  "theme_color": "#0ea5e9",
+  "lang": "en-US",
+  "dir": "ltr",
+  "categories": [
+    "games",
+    "simulation",
+    "education"
+  ],
   "icons": [
     {
-      "src": "./icon-192.png",
+      "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshot-mobile.png",
+      "sizes": "540x960",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Plant operations, pump upgrades, and chemical dosing"
+    },
+    {
+      "src": "screenshot-desktop.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Full facility dashboard and SCADA controls"
     }
   ]
 }
