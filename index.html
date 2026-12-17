@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>window.onerror = (m, u, l) => alert(m + " | line " + l);</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1117" />
+  <title>MGD: Water Treatment Incremental</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="toast"></div>
+
+  <header>
+    <div class="top-row">
+      <span class="agency-badge" id="hdr-agency">PA DEP // OPERATOR SCADA</span>
+      <span class="license-badge" id="hdr-license">0 License Credits</span>
+    </div>
+    <div class="metrics-grid">
+      <div class="metric-box">
+        <div class="metric-label">Clearwell / Storage</div>
+        <div class="metric-val" id="hdr-water">0.00 gal</div>
+        <div class="metric-sub" id="hdr-flow">0.00 GPM (0.0000 MGD)</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Utility Revenue</div>
+        <div class="metric-val" id="hdr-cash">$0.00</div>
+        <div class="metric-sub" id="hdr-rate">$1.50 / gal | 1.00x Flow</div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="tab-pumps" class="tab-view active">
+      <div class="pump-hero">
+        <div class="pump-spec" id="cylinder-spec">Byson Model 1900 Pitcher | 19 oz (0.1484 gal) / stroke</div>
+        <button class="btn-pump" id="btn-stroke">STROKE HAND PUMP (+0.1484 gal)</button>
+        <div class="action-row">
+          <button class="btn-sell" id="btn-sell">SELL WATER ($0.00)</button>
+          <button class="auto-toggle" id="btn-autosell">AUTO-METER: LOCKED</button>
+        </div>
+      </div>
+
+      <div class="section-title">Hand Pump Upgrades</div>
+      <div class="card" id="card-cylinder"></div>
+
+      <div class="section-title">Extraction & Process Pumps</div>
+      <div id="pump-list"></div>
+    </section>
+
+    <section id="tab-train" class="tab-view">
+      <div class="section-title">Treatment Train Progression</div>
+      <div id="train-list"></div>
+
+      <div class="section-title">Type I Ultrapure Side-Hustle (18.2 MOhm-cm)</div>
+      <div class="card" id="ultrapure-card">
+        <div class="card-header">
+          <span class="card-title">Two-Pass RO + EDI Loop</span>
+          <span class="card-tag" id="upw-status">Requires 6 Dual-Media Filters</span>
+        </div>
+        <div class="card-desc">
+          Divert a percentage of finished plant MGD into Two-Pass Reverse Osmosis, Electrodeionization, and 185nm UV for semiconductor and lab sales.
+        </div>
+        <label style="font-size:12px; color:#fff; font-weight:700;">
+          Diversion Split: <span id="upw-div-display" style="color:var(--accent); font-family:var(--mono);">0%</span>
+        </label>
+        <input type="range" id="upw-slider" min="0" max="50" step="5" value="0" disabled />
+        <div class="card-math" id="upw-math">
+          Filters Installed: 0 / 6<br />
+          Ultrapure Output: 0.00 GPD ($0.00/sec)
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-chem" class="tab-view">
+      <div class="section-title">Live Influent Demand & Disinfection</div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title" id="weather-title">Clear Weather Baseline</span>
+          <span class="card-tag" id="chem-status">Feeder Not Installed</span>
+        </div>
+        <div class="card-desc" id="weather-desc">
+          Calculate Dose = Influent Demand + Target Free Residual (1.0 to 1.5 mg/L). Hitting the target grants +75% compliance revenue. Never penalizes offline time.
+        </div>
+        <div class="card-math" id="demand-math">
+          Influent Cl2 Demand: 1.20 mg/L | Target Free Residual: 1.00 - 1.50 mg/L
+        </div>
+        <label style="font-size:12px; color:#fff; font-weight:700;">
+          12.5% Hypo Target Dose: <span id="dose-display" style="color:var(--accent); font-family:var(--mono);">2.5 mg/L</span>
+        </label>
+        <input type="range" id="dose-slider" min="0.5" max="6.0" step="0.1" value="2.5" />
+        <div class="card-math" id="chem-math">
+          Feed = 0.0000 MGD x 2.5 mg/L x 8.34 = 0.000 lbs/day<br />
+          12.5% Hypo = 0.000 GPD | Free Residual: 1.30 mg/L
+        </div>
+      </div>
+
+      <div class="section-title">Metering Pumps & Lab Instrumentation</div>
+      <div id="chem-list"></div>
+    </section>
+
+    <section id="tab-scada" class="tab-view">
+      <div class="section-title">Challenge-Unlocked SCADA Automation</div>
+      <div class="card">
+        <div class="card-desc">
+          Auto-buyers cannot be bought with cash. Complete real operational challenges to unlock permanent SCADA relays that persist across license resets.
+        </div>
+      </div>
+      <div id="scada-list"></div>
+    </section>
+
+    <section id="tab-license" class="tab-view">
+      <div class="section-title">DEP License Prestige</div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title" id="dep-rank-title">Trainee Operator</span>
+          <span class="card-tag" id="dep-mult-tag">+0% Flow / +0% Rate</span>
+        </div>
+        <div class="card-desc">
+          Submit flow records to earn Operator License Credits. Resets pumps and cash for permanent flow and contract multipliers.
+        </div>
+        <div class="card-math" id="dep-math">
+          Lifetime Treated: 0 gal | Pending Credits: +0 (Requires 50K gal)
+        </div>
+        <button class="btn-prestige" id="btn-prestige" disabled>APPLY FOR LICENSE UPGRADE (+0 CREDITS)</button>
+      </div>
+
+      <div class="section-title">State Primacy & CEU Exam</div>
+      <div class="card">
+        <div class="card-title">Primacy Agency</div>
+        <select id="state-select">
+          <option value="PA">Pennsylvania (PaDEP) - +15% Contract Revenue</option>
+          <option value="NJ">New Jersey (NJDEP) - +15% Chemical Compliance</option>
+          <option value="OH">Ohio (Ohio EPA) - +15% Submersible GPM</option>
+          <option value="TX">Texas (TCEQ) - +15% Booster Flow GPM</option>
+          <option value="CA">California (SWRCB) - +15% Lab & Ultrapure Rate</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Operator CEU Exam</span>
+          <span class="card-tag" id="ceu-tag">CEU Mult: 1.00x</span>
+        </div>
+        <div class="card-desc">Correct answers grant +10% permanent efficiency.</div>
+        <div id="quiz-container"></div>
+      </div>
+
+      <div class="card">
+        <button class="btn-buy" id="btn-hard-reset" style="border-color:var(--red); color:var(--red);">
+          <span>Wipe Save Data</span>
+          <span>RESET ALL</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="nav-btn active" data-tab="tab-pumps">Pumps</button>
+    <button class="nav-btn" data-tab="tab-train">Train</button>
+    <button class="nav-btn" data-tab="tab-chem">Chem</button>
+    <button class="nav-btn" data-tab="tab-scada">SCADA</button>
+    <button class="nav-btn" data-tab="tab-license">License</button>
+  </nav>
+
+  <script src="game.js?v=3"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => {
+        for (const r of regs) r.unregister();
+      });
+    }
+    if ('caches' in window) {
+      caches.keys().then(keys => {
+        for (const k of keys) caches.delete(k);
+      });
+    }
+    localStorage.removeItem('mgd_water_inc_v5_save');
+  </script>
+</body>
+</html>
