@@ -64,7 +64,7 @@ const TRAIN_STAGES = [
     baseCost: 300,
     costMult: 1.45,
     rateMult: 1.35,
-    desc: "KMnO4 oxidation + Greensand media removes iron & manganese. Multiplies contract rate by 1.35x per unit."
+    desc: "KMnO4 oxidation + Greensand media removes iron & manganese. Adds +35% contract rate per unit."
   },
   {
     id: "coag_floc",
@@ -73,7 +73,7 @@ const TRAIN_STAGES = [
     baseCost: 2200,
     costMult: 1.55,
     rateMult: 1.45,
-    desc: "Polyaluminum chloride rapid mix + paddle flocculators build settleable pin-floc. Multiplies rate by 1.45x per unit."
+    desc: "Polyaluminum chloride rapid mix + paddle flocculators build settleable pin-floc. Adds +45% rate per unit."
   },
   {
     id: "clarifier",
@@ -82,7 +82,7 @@ const TRAIN_STAGES = [
     baseCost: 12000,
     costMult: 1.65,
     rateMult: 1.55,
-    desc: "High-rate lamella plate sedimentation drops raw turbidity prior to filtration. Multiplies rate by 1.55x per unit."
+    desc: "High-rate lamella plate sedimentation drops raw turbidity prior to filtration. Adds +55% rate per unit."
   },
   {
     id: "dual_filter",
@@ -472,9 +472,12 @@ function showToast(msg) {
 
 function fmt(n, d = 2) {
   if (!isFinite(n)) return "0";
-  if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + "B";
-  if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + "M";
-  if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(2) + "k";
+  const a = Math.abs(n);
+  if (a >= 1e15) return n.toExponential(2);
+  if (a >= 1e12) return (n / 1e12).toFixed(2) + "T";
+  if (a >= 1e9)  return (n / 1e9).toFixed(2) + "B";
+  if (a >= 1e6)  return (n / 1e6).toFixed(2) + "M";
+  if (a >= 1e3)  return (n / 1e3).toFixed(2) + "k";
   return n.toFixed(d);
 }
 
@@ -558,7 +561,10 @@ function getRatePerGallon() {
   let rate = 1.50;
   for (const t of TRAIN_STAGES) {
     const c = state.train[t.id] || 0;
-    if (c > 0) rate *= Math.pow(t.rateMult, c);
+    if (c > 0) {
+      // Linear stacking per stage prevents runaway exponential overflow
+      rate *= 1 + (t.rateMult - 1) * c;
+    }
   }
   if (state.gear.golvibond_md100) rate *= 1.50;
   if (state.gear.hax_2100q) rate *= 1.75;
@@ -817,7 +823,7 @@ function renderHeader() {
   setText("hdr-water", fmt(state.water) + " gal");
   setText("hdr-flow", fmt(gpm, 2) + " GPM (" + mgd.toFixed(4) + " MGD)");
   setText("hdr-cash", "$" + fmt(state.cash));
-  setText("hdr-rate", "$" + rate.toFixed(2) + " / gal | " + flowMult.toFixed(2) + "x Flow");
+  setText("hdr-rate", "$" + fmt(rate, 2) + " / gal | " + fmt(flowMult, 2) + "x Flow");
 }
 
 function renderPumps() {
@@ -890,6 +896,7 @@ function renderTrain() {
     const owned = state.train[t.id] || 0;
     const cost = getTrainCost(t);
     const canAfford = state.cash >= cost;
+    const addPct = Math.round((t.rateMult - 1) * 100);
     return `
       <div class="card">
         <div class="card-header">
@@ -898,7 +905,7 @@ function renderTrain() {
         </div>
         <div class="card-desc">${t.desc}</div>
         <button class="btn-buy" ${canAfford ? "" : "disabled"} onclick="buyTrain('${t.id}')">
-          <span>Install Stage (${t.rateMult}x)</span>
+          <span>Install Stage (+${addPct}%)</span>
           <span>$${fmt(cost, 0)}</span>
         </button>
       </div>
