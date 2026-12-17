@@ -355,6 +355,8 @@ const QUIZ_BANK = [
   }
 ];
 
+const SAVE_KEY = "mgd_water_inc_v5_save";
+
 const DEFAULT_STATE = {
   water: 0,
   cash: 0,
@@ -400,4 +402,456 @@ const DEFAULT_STATE = {
   scadaEnabled: {
     t1_manual: true,
     scada_pumps: true,
-    scada_pid:
+    scada_pid: true,
+    scada_train: true,
+    t3_endurance: true,
+    scada_prestige: true
+  },
+  licenseCredits: 0,
+  primacyState: "PA",
+  quizAnsweredUnique: [],
+  quizRepeatBonus: 0,
+  surgeUntil: 0,
+  lastTick: Date.now()
+};
+
+let state = loadState();
+let currentQuizIdx = 0;
+
+function cloneDefaults() {
+  return JSON.parse(JSON.stringify(DEFAULT_STATE));
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return cloneDefaults();
+    const parsed = JSON.parse(raw);
+    const merged = cloneDefaults();
+    Object.assign(merged, parsed);
+    merged.pumps = Object.assign(cloneDefaults().pumps, parsed.pumps || {});
+    merged.train = Object.assign(cloneDefaults().train, parsed.train || {});
+    merged.gear = Object.assign(cloneDefaults().gear, parsed.gear || {});
+    merged.scadaUnlocked = Object.assign(cloneDefaults().scadaUnlocked, parsed.scadaUnlocked || {});
+    merged.scadaEnabled = Object.assign(cloneDefaults().scadaEnabled, parsed.scadaEnabled || {});
+    if (!Array.isArray(merged.quizAnsweredUnique)) merged.quizAnsweredUnique = [];
+    merged.lastTick = Date.now();
+    return merged;
+  } catch (e) {
+    return cloneDefaults();
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  } catch (e) {}
+}
+
+function fmt(n, d = 2) {
+  if (!isFinite(n)) return "0";
+  if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + "B";
+  if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + "M";
+  if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(2) + "k";
+  return n.toFixed(d);
+}
+
+function getPumpCost(p) {
+  const count = state.pumps[p.id] || 0;
+  return Math.floor(p.baseCost * Math.pow(p.costMult, count));
+}
+
+function getTrainCost(t) {
+  const count = state.train[t.id] || 0;
+  return Math.floor(t.baseCost * Math.pow(t.costMult, count));
+}
+
+function getBaseGpm() {
+  let gpm = 0;
+  for (const p of PUMPS) {
+    gpm += (state.pumps[p.id] || 0) * p.gpm;
+  }
+  return gpm;
+}
+
+function getFlowMultiplier() {
+  let mult = 1;
+  if (state.scadaUnlocked.t3_endurance) mult *= 1.10;
+  if (Date.now() < state.surgeUntil) {
+    mult *= state.scadaUnlocked.t1_manual ? 1.10 : 1.05;
+  }
+  if (state.licenseCredits > 0) {
+    mult *= 1 + state.licenseCredits * 0.15;
+  }
+  return mult;
+}
+
+function getCurrentGpm() {
+  return getBaseGpm() * getFlowMultiplier();
+}
+
+function getFreeResidual() {
+  const w = WEATHER_EVENTS[state.weatherIdx] || WEATHER_EVENTS[0];
+  return state.targetDose - w.demand;
+}
+
+function getComplianceMultiplier() {
+  if (!state.gear.stunner_45) return 1.0;
+  const res = getFreeResidual();
+  if (res >= 1.0 && res <= 1.5) return 1.75;
+  if (res >= 0.5 && res <= 2.0) return 1.25;
+  if (res < 0.2) return 0.6;
+  return 0.9;
+}
+
+function getRatePerGallon() {
+  let rate = 0.04;
+  for (const t of TRAIN_STAGES) {
+    const c = state.train[t.id] || 0;
+    if (c > 0) rate *= Math.pow(t.rateMult, c);
+  }
+  if (state.gear.golvibond_md100) rate *= 1.50;
+  if (state.gear.hax_2100q) rate *= 1.75;
+  if (state.gear.stunner_85) rate *= 2.00;
+  if (state.gear.hax_tu5300) rate *= 2.50;
+  rate *= getComplianceMultiplier();
+  if (state.quizRepeatBonus > 0) rate *= 1 + state.quizRepeatBonus;
+  if (state.licenseCredits > 0) rate *= 1 + state.licenseCredits * 0.20;
+  return rate;
+}
+
+function getPendingLicenseCredits() {
+  const lifetimeMgdDays = state.lifetimeWater / 100000;
+  const totalPossible = Math.floor(Math.sqrt(lifetimeMgdDays) * 2.5);
+  return Math.max(0, totalPossible - state.licenseCredits);
+}
+
+function getDepRank() {
+  let title = DEP_RANKS[0].title;
+  for (const r of DEP_RANKS) {
+    if (state.licenseCredits >= r.minCredits) title = r.title;
+  }
+  return title;
+}
+
+function doHandPump() {
+  const cyl = CYLINDERS[state.cylinderIdx] || CYLINDERS[0];
+  const added = cyl.gal * getFlowMultiplier();
+  state.water += added;
+  state.lifetimeWater += added;
+  state.totalStrokes += 1;
+  state.surgeUntil = Date.now() + 4000;
+  checkScadaUnlocks();
+  renderAll();
+}
+
+function sellAllWater() {
+  if (state.water <= 0) return;
+  const earned = state.water * getRatePerGallon();
+  state.cash += earned;
+  state.water = 0;
+  renderAll();
+}
+
+function buyCylinder(idx) {
+  const cyl = CYLINDERS[idx];
+  if (!cyl || idx <= state.cylinderIdx) return;
+  if (state.cash < cyl.cost) return;
+  state.cash -= cyl.cost;
+  state.cylinderIdx = idx;
+  renderAll();
+}
+
+function buyPump(id) {
+  const p = PUMPS.find(x => x.id === id);
+  if (!p) return;
+  const cost = getPumpCost(p);
+  if (state.cash < cost) return;
+  state.cash -= cost;
+  state.pumps[id] = (state.pumps[id] || 0) + 1;
+  renderAll();
+}
+
+function buyTrain(id) {
+  const t = TRAIN_STAGES.find(x => x.id === id);
+  if (!t) return;
+  const cost = getTrainCost(t);
+  if (state.cash < cost) return;
+  state.cash -= cost;
+  state.train[id] = (state.train[id] || 0) + 1;
+  checkScadaUnlocks();
+  renderAll();
+}
+
+function buyGear(id) {
+  const g = CHEM_GEAR.find(x => x.id === id);
+  if (!g || state.gear[id]) return;
+  if (state.cash < g.cost) return;
+  state.cash -= g.cost;
+  state.gear[id] = true;
+  if (id === "auto_meter") state.autoSellOn = true;
+  renderAll();
+}
+
+function checkScadaUnlocks() {
+  const t1Done = state.scadaUnlocked.t1_manual && state.scadaUnlocked.scada_pumps;
+  const t2Done = state.scadaUnlocked.scada_pid && state.scadaUnlocked.scada_train;
+
+  if (!state.scadaUnlocked.t1_manual && state.totalStrokes >= 100) {
+    state.scadaUnlocked.t1_manual = true;
+  }
+  if (
+    !state.scadaUnlocked.scada_pumps &&
+    (state.lifetimeWater >= 10000 || state.quizAnsweredUnique.length >= 3)
+  ) {
+    state.scadaUnlocked.scada_pumps = true;
+  }
+  if (t1Done) {
+    if (!state.scadaUnlocked.scada_pid && state.stormsDialedCount >= 3) {
+      state.scadaUnlocked.scada_pid = true;
+    }
+    const mgd = (getCurrentGpm() * 1440) / 1e6;
+    if (!state.scadaUnlocked.scada_train && mgd >= 0.25 && (state.train.greensand || 0) >= 1) {
+      state.scadaUnlocked.scada_train = true;
+    }
+  }
+  if (t2Done) {
+    if (!state.scadaUnlocked.t3_endurance && state.totalStrokes >= 1000) {
+      state.scadaUnlocked.t3_endurance = true;
+    }
+    if (!state.scadaUnlocked.scada_prestige && state.licenseCredits >= 15) {
+      state.scadaUnlocked.scada_prestige = true;
+    }
+  }
+}
+
+function runScadaAutomation() {
+  if (state.scadaUnlocked.scada_pumps && state.scadaEnabled.scada_pumps) {
+    const nextCyl = state.cylinderIdx + 1;
+    if (CYLINDERS[nextCyl] && state.cash >= CYLINDERS[nextCyl].cost) {
+      buyCylinder(nextCyl);
+    }
+    for (const p of PUMPS) {
+      const cost = getPumpCost(p);
+      if (state.cash >= cost) {
+        state.cash -= cost;
+        state.pumps[p.id] = (state.pumps[p.id] || 0) + 1;
+      }
+    }
+  }
+  if (state.scadaUnlocked.scada_pid && state.scadaEnabled.scada_pid && state.gear.stunner_45) {
+    const w = WEATHER_EVENTS[state.weatherIdx] || WEATHER_EVENTS[0];
+    state.targetDose = Number((w.demand + 1.25).toFixed(2));
+  }
+  if (state.scadaUnlocked.scada_train && state.scadaEnabled.scada_train) {
+    for (const t of TRAIN_STAGES) {
+      const cost = getTrainCost(t);
+      if (state.cash >= cost) {
+        state.cash -= cost;
+        state.train[t.id] = (state.train[t.id] || 0) + 1;
+      }
+    }
+  }
+  if (state.scadaUnlocked.scada_prestige && state.scadaEnabled.scada_prestige) {
+    if (getPendingLicenseCredits() >= 5) {
+      prestigeReset();
+    }
+  }
+}
+
+function prestigeReset() {
+  const pending = getPendingLicenseCredits();
+  if (pending <= 0) return;
+  const keep = {
+    licenseCredits: state.licenseCredits + pending,
+    primacyState: state.primacyState,
+    quizAnsweredUnique: state.quizAnsweredUnique.slice(),
+    quizRepeatBonus: state.quizRepeatBonus,
+    scadaUnlocked: Object.assign({}, state.scadaUnlocked),
+    scadaEnabled: Object.assign({}, state.scadaEnabled),
+    totalStrokes: state.totalStrokes
+  };
+  state = cloneDefaults();
+  Object.assign(state, keep);
+  saveState();
+  renderAll();
+}
+
+function answerQuiz(optIdx) {
+  const q = QUIZ_BANK[currentQuizIdx];
+  const fb = document.getElementById("quiz-feedback");
+  if (!q) return;
+  if (optIdx === q.ans) {
+    const isNew = !state.quizAnsweredUnique.includes(currentQuizIdx);
+    if (isNew) {
+      state.quizAnsweredUnique.push(currentQuizIdx);
+      state.licenseCredits += 1;
+      if (fb) fb.textContent = "Correct! +1 License Credit. " + q.exp;
+    } else {
+      state.quizRepeatBonus += 0.0001; // +0.01% repeat reward
+      if (fb) fb.textContent = "Correct (repeat)! +0.01% permanent rate bonus. " + q.exp;
+    }
+    checkScadaUnlocks();
+  } else {
+    if (fb) fb.textContent = "Incorrect. " + q.exp;
+  }
+  currentQuizIdx = (currentQuizIdx + 1) % QUIZ_BANK.length;
+  saveState();
+  renderQuiz();
+  renderHeader();
+}
+
+function tick() {
+  const now = Date.now();
+  const dt = Math.min(2, Math.max(0, (now - state.lastTick) / 1000));
+  state.lastTick = now;
+
+  const galPerSec = getCurrentGpm() / 60;
+  if (galPerSec > 0) {
+    const produced = galPerSec * dt;
+    state.water += produced;
+    state.lifetimeWater += produced;
+  }
+
+  if (state.gear.auto_meter && state.autoSellOn && state.water > 0) {
+    state.cash += state.water * getRatePerGallon();
+    state.water = 0;
+  }
+
+  if (now >= state.nextWeatherTime) {
+    state.weatherIdx = (state.weatherIdx + 1) % WEATHER_EVENTS.length;
+    state.nextWeatherTime = now + 90000;
+  }
+
+  if (state.gear.stunner_45) {
+    const res = getFreeResidual();
+    if (res >= 1.0 && res <= 1.5 && state.lastStormScoredIdx !== state.weatherIdx) {
+      state.lastStormScoredIdx = state.weatherIdx;
+      state.stormsDialedCount += 1;
+    }
+  }
+
+  checkScadaUnlocks();
+  runScadaAutomation();
+  renderHeader();
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll(".tab-panel").forEach(el => {
+    el.style.display = "none";
+    el.classList.remove("active");
+  });
+  document.querySelectorAll(".tab-btn, [data-tab]").forEach(btn => {
+    btn.classList.remove("active");
+    if (btn.getAttribute("data-tab") === tabName) btn.classList.add("active");
+  });
+  const target = document.getElementById("tab-" + tabName) || document.getElementById(tabName);
+  if (target) {
+    target.style.display = "block";
+    target.classList.add("active");
+  }
+}
+
+function setText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+function renderHeader() {
+  const gpm = getCurrentGpm();
+  const mgd = (gpm * 1440) / 1e6;
+  setText("stat-cash", "$" + fmt(state.cash));
+  setText("stat-water", fmt(state.water) + " gal");
+  setText("stat-gpm", fmt(gpm, 1) + " GPM");
+  setText("stat-mgd", mgd.toFixed(4) + " MGD");
+  setText("stat-rate", "$" + getRatePerGallon().toFixed(3) + "/gal");
+  setText("stat-credits", String(state.licenseCredits));
+  setText("stat-rank", getDepRank());
+  setText("stat-strokes", String(state.totalStrokes));
+}
+
+function renderPumps() {
+  const box = document.getElementById("pumps-list");
+  if (!box) return;
+  let html = "";
+  CYLINDERS.forEach((c, idx) => {
+    if (idx === state.cylinderIdx + 1) {
+      html += `<div class="card"><strong>${c.name}</strong><div>${c.oz} oz / stroke (${c.gal.toFixed(3)} gal)</div><button onclick="buyCylinder(${idx})">Upgrade $${fmt(c.cost, 0)}</button></div>`;
+    }
+  });
+  PUMPS.forEach(p => {
+    const owned = state.pumps[p.id] || 0;
+    const cost = getPumpCost(p);
+    html += `<div class="card"><strong>${p.name}</strong> (${owned})<div>${p.brandNote} — ${p.gpm} GPM</div><div>${p.desc}</div><button onclick="buyPump('${p.id}')">Buy $${fmt(cost, 0)}</button></div>`;
+  });
+  box.innerHTML = html;
+}
+
+function renderTrain() {
+  const box = document.getElementById("train-list");
+  if (!box) return;
+  box.innerHTML = TRAIN_STAGES.map(t => {
+    const owned = state.train[t.id] || 0;
+    const cost = getTrainCost(t);
+    return `<div class="card"><strong>${t.name}</strong> (${owned}) <span>[${t.tag}]</span><div>${t.desc}</div><button onclick="buyTrain('${t.id}')">Install $${fmt(cost, 0)}</button></div>`;
+  }).join("");
+}
+
+function renderChem() {
+  const box = document.getElementById("chem-list");
+  if (!box) return;
+  const w = WEATHER_EVENTS[state.weatherIdx] || WEATHER_EVENTS[0];
+  const res = getFreeResidual();
+  let html = `<div class="card"><strong>Weather: ${w.name}</strong><div>Demand: ${w.demand.toFixed(2)} mg/L | Dose: ${state.targetDose.toFixed(2)} mg/L | Free Cl2: ${res.toFixed(2)} mg/L (${getComplianceMultiplier()}x)</div><div>${w.desc}</div><input type="range" min="0" max="8" step="0.1" value="${state.targetDose}" oninput="state.targetDose=parseFloat(this.value);renderChem();" /></div>`;
+  html += CHEM_GEAR.map(g => {
+    const owned = !!state.gear[g.id];
+    return `<div class="card"><strong>${g.name}</strong> <span>[${g.tag}]</span><div>${g.desc}</div>${owned ? "<button disabled>Installed</button>" : `<button onclick="buyGear('${g.id}')">Buy $${fmt(g.cost, 0)}</button>`}</div>`;
+  }).join("");
+  box.innerHTML = html;
+}
+
+function renderScada() {
+  const box = document.getElementById("scada-list");
+  if (!box) return;
+  box.innerHTML = SCADA_CHALLENGES.map(s => {
+    const unlocked = !!state.scadaUnlocked[s.id];
+    const enabled = !!state.scadaEnabled[s.id];
+    return `<div class="card"><strong>${s.name}</strong><div>Req: ${s.reqText}</div><div>${s.desc}</div>${unlocked ? `<button onclick="state.scadaEnabled['${s.id}']=!state.scadaEnabled['${s.id}'];renderScada();">${enabled ? "Active (ON)" : "Paused (OFF)"}</button>` : "<span>Locked</span>"}</div>`;
+  }).join("");
+}
+
+function renderQuiz() {
+  const box = document.getElementById("quiz-box");
+  if (!box) return;
+  const q = QUIZ_BANK[currentQuizIdx];
+  if (!q) return;
+  box.innerHTML = `<div class="card"><strong>CEU Question ${currentQuizIdx + 1}/${QUIZ_BANK.length}</strong><p>${q.q}</p>${q.opts.map((o, i) => `<button onclick="answerQuiz(${i})">${o}</button>`).join("")}<div id="quiz-feedback"></div></div>`;
+}
+
+function renderAll() {
+  renderHeader();
+  renderPumps();
+  renderTrain();
+  renderChem();
+  renderScada();
+  renderQuiz();
+}
+
+function wireEvents() {
+  const handBtn = document.getElementById("hand-pump-btn") || document.getElementById("btn-pump");
+  if (handBtn) handBtn.addEventListener("click", doHandPump);
+  const sellBtn = document.getElementById("sell-btn") || document.getElementById("btn-sell");
+  if (sellBtn) sellBtn.addEventListener("click", sellAllWater);
+  const prestigeBtn = document.getElementById("prestige-btn") || document.getElementById("btn-prestige");
+  if (prestigeBtn) prestigeBtn.addEventListener("click", prestigeReset);
+  document.querySelectorAll("[data-tab]").forEach(btn => {
+    btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  wireEvents();
+  renderAll();
+  setInterval(tick, 1000);
+  setInterval(saveState, 5000);
+});
