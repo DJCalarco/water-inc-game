@@ -374,7 +374,6 @@ function getEffectiveRatePerGallon() {
     return muniRate;
   }
   const divFrac = state.upwDiversion / 100;
-  // Two-pass RO + EDI recovers 75% of diverted feedwater as Type I Ultrapure worth 18x municipal rate
   const upwRate = muniRate * 18.0 * 0.75;
   return (muniRate * (1 - divFrac)) + (upwRate * divFrac);
 }
@@ -382,6 +381,14 @@ function getEffectiveRatePerGallon() {
 function getPendingCredits() {
   if (state.lifetimeWater < 50000) return 0;
   return Math.floor(Math.sqrt(state.lifetimeWater / 50000));
+}
+
+function getCurrentRank() {
+  let rank = DEP_RANKS[0].title;
+  for (const r of DEP_RANKS) {
+    if (state.credits >= r.minCredits) rank = r.title;
+  }
+  return rank;
 }
 
 function fmtNum(n) {
@@ -398,7 +405,112 @@ function fmtMoney(n) {
   return "$" + n.toFixed(2);
 }
 
-/* Offline Progress (100% Uncapped & Safe) */
+/* Actions */
+function strokePump() {
+  const cyl = CYLINDERS[state.cylinderIdx] || CYLINDERS[0];
+  state.water += cyl.gal;
+  state.lifetimeWater += cyl.gal;
+  updateUI();
+}
+
+function sellWater() {
+  if (state.water <= 0) return;
+  const payout = state.water * getEffectiveRatePerGallon();
+  state.cash += payout;
+  state.water = 0;
+  updateUI();
+}
+
+function toggleAutoSell() {
+  if (!state.gear.auto_meter) return;
+  state.autoSellOn = !state.autoSellOn;
+  updateUI();
+}
+
+function upgradeCylinder() {
+  const next = CYLINDERS[state.cylinderIdx + 1];
+  if (!next || state.cash < next.cost) return;
+  state.cash -= next.cost;
+  state.cylinderIdx += 1;
+  showToast("Upgraded hand pump to " + next.name + "!");
+  updateUI();
+}
+
+function buyPump(id) {
+  const p = PUMPS.find(function(x) { return x.id === id; });
+  if (!p) return;
+  const owned = state.pumps[id] || 0;
+  const cost = p.baseCost * Math.pow(p.costMult, owned);
+  if (state.cash < cost) return;
+  state.cash -= cost;
+  state.pumps[id] = owned + 1;
+  updateUI();
+}
+
+function buyTrainStage(id) {
+  const tr = TRAIN_STAGES.find(function(x) { return x.id === id; });
+  if (!tr) return;
+  const owned = state.train[id] || 0;
+  const cost = tr.baseCost * Math.pow(tr.costMult, owned);
+  if (state.cash < cost) return;
+  state.cash -= cost;
+  state.train[id] = owned + 1;
+  updateUI();
+}
+
+function buyGear(id) {
+  const g = CHEM_GEAR.find(function(x) { return x.id === id; });
+  if (!g || state.gear[id] || state.cash < g.cost) return;
+  state.cash -= g.cost;
+  state.gear[id] = true;
+  if (id === "auto_meter") {
+    state.autoSellOn = true;
+    showToast("Badger M25 Inline Totalizer installed! Auto-Meter enabled.");
+  } else {
+    showToast("Installed " + g.name + "!");
+  }
+  updateUI();
+}
+
+function toggleScada(id) {
+  if (!state.scadaUnlocked[id]) return;
+  state.scadaEnabled[id] = !state.scadaEnabled[id];
+  updateUI();
+}
+
+function triggerPrestige(isAuto) {
+  const pending = getPendingCredits();
+  if (pending <= 0) return;
+  state.credits += pending;
+  state.water = 0;
+  state.cash = 0;
+  state.lifetimeWater = 0;
+  state.cylinderIdx = 0;
+  for (const p of PUMPS) state.pumps[p.id] = 0;
+  for (const tr of TRAIN_STAGES) state.train[tr.id] = 0;
+  state.upwDiversion = 0;
+  for (const g of CHEM_GEAR) state.gear[g.id] = false;
+  state.autoSellOn = false;
+  saveState();
+  showToast((isAuto ? "SCADA Auto-License: " : "License Upgraded! ") + "Earned +" + pending + " Operator License Credits.");
+  updateUI();
+}
+
+function answerQuiz(optIdx) {
+  const q = QUIZ_BANK[state.quizIdx % QUIZ_BANK.length];
+  if (optIdx === q.ans) {
+    state.ceuCount += 1;
+    showToast("Correct! +10% CEU Efficiency. " + q.exp);
+  } else {
+    showToast("Incorrect. " + q.exp);
+  }
+  state.quizIdx = (state.quizIdx + 1) % QUIZ_BANK.length;
+  state.nextQuizTime = Date.now() + 15000;
+  renderQuiz();
+  updateUI();
+}
+
+/* Offline Progress */
 function applyOfflineProgress() {
   const now = Date.now();
   const elapsedSec = Math.max(0, (now - (state.lastTick || now)) / 1000);
@@ -510,7 +622,7 @@ function renderStaticLists() {
         '</div>' +
         '<div class="card-desc">' + p.brandNote + ' | ' + p.desc + '</div>' +
         '<div class="card-math" id="spec-' + p.id + '">Output: ' + p.gpm + ' GPM (' + baseMgd + ' MGD) each</div>' +
-        '<button class="btn-buy" id="buy-' + p.id + '" onclick="buyPump('' + p.id + '')">' +
+        '<button class="btn-buy" id="buy-' + p.id + '" onclick="buyPump(\'' + p.id + '\')">' +
           '<span>Install Unit (+' + p.gpm + ' GPM base)</span>' +
           '<span id="cost-' + p.id + '">$0.00</span>' +
         '</button>' +
@@ -528,7 +640,7 @@ function renderStaticLists() {
           '<span class="card-tag" id="tr-cnt-' + tr.id + '">Built: 0</span>' +
         '</div>' +
         '<div class="card-desc">' + tr.tag + ' | ' + tr.desc + '</div>' +
-        '<button class="btn-buy" id="buy-tr-' + tr.id + '" onclick="buyTrainStage('' + tr.id + '')">' +
+        '<button class="btn-buy" id="buy-tr-' + tr.id + '" onclick="buyTrainStage(\'' + tr.id + '\')">' +
           '<span>Construct Stage (' + tr.rateMult + 'x Rate)</span>' +
           '<span id="tr-cost-' + tr.id + '">$0.00</span>' +
         '</button>' +
@@ -546,7 +658,7 @@ function renderStaticLists() {
           '<span class="card-tag">' + g.tag + '</span>' +
         '</div>' +
         '<div class="card-desc">' + g.desc + '</div>' +
-        '<button class="btn-buy" id="buy-gear-' + g.id + '" onclick="buyGear('' + g.id + '')">' +
+        '<button class="btn-buy" id="buy-gear-' + g.id + '" onclick="buyGear(\'' + g.id + '\')">' +
           '<span id="lbl-gear-' + g.id + '">Purchase Equipment</span>' +
           '<span>' + fmtMoney(g.cost) + '</span>' +
         '</button>' +
@@ -565,7 +677,7 @@ function renderStaticLists() {
         '</div>' +
         '<div class="card-desc">' + sc.desc + '</div>' +
         '<div class="card-math">Unlock Challenge: ' + sc.reqText + '</div>' +
-        '<button class="btn-buy" id="sc-toggle-' + sc.id + '" onclick="toggleScada('' + sc.id + '')" disabled>' +
+        '<button class="btn-buy" id="sc-toggle-' + sc.id + '" onclick="toggleScada(\'' + sc.id + '\')" disabled>' +
           '<span id="sc-btn-lbl-' + sc.id + '">Complete Challenge to Unlock</span>' +
           '<span id="sc-btn-state-' + sc.id + '">OFF</span>' +
         '</button>' +
@@ -574,355 +686,246 @@ function renderStaticLists() {
   scadaList.innerHTML = scadaHtml;
 }
 
+function renderQuiz() {
+  const container = document.getElementById("quiz-container");
+  if (!container) return;
+  const q = QUIZ_BANK[state.quizIdx % QUIZ_BANK.length];
+  let html = '<div style="font-size:13px; margin:8px 0; color:#fff;">' + q.q + '</div>';
+  for (let i = 0; i < q.opts.length; i++) {
+    html +=
+      '<button class="btn-buy" style="margin-top:6px;" onclick="answerQuiz(' + i + ')">' +
+        '<span>' + q.opts[i] + '</span>' +
+        '<span>Select</span>' +
+      '</button>';
+  }
+  container.innerHTML = html;
+}
+
 function updateUI() {
-  const cyl = CYLINDERS[state.cylinderIdx];
+  const cyl = CYLINDERS[state.cylinderIdx] || CYLINDERS[0];
   const gpm = getTotalGPM();
   const mgd = (gpm * 1440) / 1e6;
   const effRate = getEffectiveRatePerGallon();
+  const flowMult = getGpmMultiplier();
 
   document.getElementById("hdr-agency").textContent = state.stateAgency + " DEP // OPERATOR SCADA";
   document.getElementById("hdr-license").textContent = state.credits + " License Credits";
   document.getElementById("hdr-water").textContent = fmtNum(state.water) + " gal";
   document.getElementById("hdr-flow").textContent = fmtNum(gpm) + " GPM (" + mgd.toFixed(4) + " MGD)";
   document.getElementById("hdr-cash").textContent = fmtMoney(state.cash);
-  document.getElementById("hdr-rate").textContent = fmtMoney(effRate) + " / gal | " + getGpmMultiplier().toFixed(2) + "x Flow";
+  document.getElementById("hdr-rate").textContent = fmtMoney(effRate) + " / gal | " + flowMult.toFixed(2) + "x Flow";
 
-  document.getElementById("cylinder-spec").textContent =
-    cyl.name + " | " + cyl.oz + " oz (" + cyl.gal.toFixed(4) + " gal) / stroke";
-  document.getElementById("btn-stroke").textContent =
-    "STROKE HAND PUMP (+" + cyl.gal.toFixed(4) + " gal)";
-  document.getElementById("btn-sell").textContent =
-    "SELL WATER (" + fmtMoney(state.water * effRate) + ")";
+  /* Hand Pump Tab */
+  document.getElementById("cylinder-spec").textContent = cyl.name + " | " + cyl.oz + " oz (" + cyl.gal.toFixed(4) + " gal) / stroke";
+  document.getElementById("btn-stroke").textContent = "STROKE HAND PUMP (+" + cyl.gal.toFixed(4) + " gal)";
+  document.getElementById("btn-sell").textContent = "SELL WATER (" + fmtMoney(state.water * effRate) + ")";
 
   const autoBtn = document.getElementById("btn-autosell");
   if (!state.gear.auto_meter) {
     autoBtn.textContent = "AUTO-METER: LOCKED";
-    autoBtn.classList.remove("on");
+    autoBtn.disabled = true;
   } else {
     autoBtn.textContent = state.autoSellOn ? "AUTO-METER: ON" : "AUTO-METER: OFF";
-    autoBtn.classList.toggle("on", state.autoSellOn);
+    autoBtn.disabled = false;
   }
 
-  const cylCard = document.getElementById("card-cylinder");
+  const cardCyl = document.getElementById("card-cylinder");
   const nextCyl = CYLINDERS[state.cylinderIdx + 1];
   if (nextCyl) {
-    const disAttr = state.cash < nextCyl.cost ? "disabled" : "";
-    cylCard.innerHTML =
+    cardCyl.innerHTML =
       '<div class="card-header">' +
-        '<span class="card-title">Upgrade to ' + nextCyl.name + '</span>' +
+        '<span class="card-title">' + nextCyl.name + '</span>' +
         '<span class="card-tag">' + nextCyl.oz + ' oz / stroke</span>' +
       '</div>' +
-      '<div class="card-desc">Increases manual hand-pump output to ' + nextCyl.gal.toFixed(4) + ' gal/stroke.</div>' +
-      '<button class="btn-buy" onclick="upgradeCylinder()" ' + disAttr + '>' +
+      '<div class="card-desc">Upgrades manual stroke displacement to ' + nextCyl.gal.toFixed(4) + ' gal/stroke.</div>' +
+      '<button class="btn-buy" onclick="upgradeCylinder()" ' + (state.cash < nextCyl.cost ? 'disabled' : '') + '>' +
         '<span>Upgrade Cylinder</span>' +
         '<span>' + fmtMoney(nextCyl.cost) + '</span>' +
       '</button>';
   } else {
-    cylCard.innerHTML =
+    cardCyl.innerHTML =
       '<div class="card-header">' +
         '<span class="card-title">' + cyl.name + '</span>' +
-        '<span class="card-tag">MAX BORE</span>' +
+        '<span class="card-tag">MAXED</span>' +
       '</div>' +
-      '<div class="card-desc">Maximum hand-pump cylinder installed (' + cyl.gal.toFixed(4) + ' gal/stroke).</div>';
+      '<div class="card-desc">Maximum hand-pump displacement installed.</div>';
   }
 
   for (const p of PUMPS) {
     const owned = state.pumps[p.id] || 0;
     const cost = p.baseCost * Math.pow(p.costMult, owned);
-    const unitGpm = p.gpm * getGpmMultiplier();
-    const unitMgd = ((unitGpm * 1440) / 1e6).toFixed(4);
-    document.getElementById("cnt-" + p.id).textContent = "Owned: " + owned;
-    document.getElementById("spec-" + p.id).textContent =
-      "Each: " + fmtNum(unitGpm) + " GPM (" + unitMgd + " MGD) | Total: " + fmtNum(unitGpm * owned) + " GPM";
-    document.getElementById("cost-" + p.id).textContent = fmtMoney(cost);
-    document.getElementById("buy-" + p.id).disabled = state.cash < cost;
+    const cntEl = document.getElementById("cnt-" + p.id);
+    const costEl = document.getElementById("cost-" + p.id);
+    const buyBtn = document.getElementById("buy-" + p.id);
+    if (cntEl) cntEl.textContent = "Owned: " + owned;
+    if (costEl) costEl.textContent = fmtMoney(cost);
+    if (buyBtn) buyBtn.disabled = state.cash < cost;
   }
 
+  /* Train Tab */
   for (const tr of TRAIN_STAGES) {
     const owned = state.train[tr.id] || 0;
     const cost = tr.baseCost * Math.pow(tr.costMult, owned);
-    document.getElementById("tr-cnt-" + tr.id).textContent = "Built: " + owned;
-    document.getElementById("tr-cost-" + tr.id).textContent = fmtMoney(cost);
-    document.getElementById("buy-tr-" + tr.id).disabled = state.cash < cost;
+    const cntEl = document.getElementById("tr-cnt-" + tr.id);
+    const costEl = document.getElementById("tr-cost-" + tr.id);
+    const buyBtn = document.getElementById("buy-tr-" + tr.id);
+    if (cntEl) cntEl.textContent = "Built: " + owned;
+    if (costEl) costEl.textContent = fmtMoney(cost);
+    if (buyBtn) buyBtn.disabled = state.cash < cost;
   }
 
-  // Ultrapure 6-Filter Gate
-  const filterCnt = state.train.dual_filter || 0;
+  const filters = state.train.dual_filter || 0;
   const upwSlider = document.getElementById("upw-slider");
   const upwStatus = document.getElementById("upw-status");
-  if (filterCnt >= 6) {
+  if (filters >= 6) {
     upwSlider.disabled = false;
-    upwStatus.textContent = "ONLINE (18.2 MOhm-cm)";
+    upwStatus.textContent = "ONLINE";
   } else {
     upwSlider.disabled = true;
     upwStatus.textContent = "Requires 6 Dual-Media Filters";
   }
-  upwSlider.value = state.upwDiversion;
   document.getElementById("upw-div-display").textContent = state.upwDiversion + "%";
-  const divGpd = gpm * 1440 * (state.upwDiversion / 100) * 0.75;
-  const upwRevSec = ((gpm / 60) * (state.upwDiversion / 100) * 0.75) * (getMunicipalRatePerGallon() * 18.0);
+  const divGpd = (gpm * 1440) * (state.upwDiversion / 100) * 0.75;
+  const upwRevPerSec = (divGpd / 86400) * (getMunicipalRatePerGallon() * 18.0);
   document.getElementById("upw-math").innerHTML =
-    "Filters Installed: " + filterCnt + " / 6 | RO Recovery: 75%<br>" +
-    "Ultrapure Output: " + fmtNum(divGpd) + " GPD (" + fmtMoney(upwRevSec) + "/sec)";
+    "Filters Installed: " + filters + " / 6<br />" +
+    "Ultrapure Output: " + fmtNum(divGpd) + " GPD (" + fmtMoney(upwRevPerSec) + "/sec)";
 
-  // Weather & Chlorine Demand
+  /* Chem Tab */
   const weather = WEATHER_EVENTS[state.weatherIdx % WEATHER_EVENTS.length];
-  const freeRes = getFreeResidual();
-  const inTarget = isResidualInTarget();
   document.getElementById("weather-title").textContent = weather.name;
   document.getElementById("weather-desc").textContent = weather.desc;
+  document.getElementById("chem-status").textContent = state.gear.stunner_45
+    ? (isResidualInTarget() ? "COMPLIANT (+75%)" : "OUT OF RANGE")
+    : "Feeder Not Installed";
   document.getElementById("demand-math").textContent =
     "Influent Cl2 Demand: " + weather.demand.toFixed(2) + " mg/L | Target Free Residual: 1.00 - 1.50 mg/L";
   document.getElementById("dose-display").textContent = state.targetDose.toFixed(1) + " mg/L";
 
-  if (!state.gear.stunner_45) {
-    document.getElementById("chem-status").textContent = "Feeder Not Installed";
-  } else {
-    document.getElementById("chem-status").textContent = inTarget ? "COMPLIANT (+75%)" : "OFF-TARGET (+15%)";
-  }
-
-  const lbsDay = mgd * state.targetDose * 8.34;
+  const lbsPerDay = mgd * state.targetDose * 8.34;
+  const hypoGpd = lbsPerDay / 1.04;
+  const freeRes = getFreeResidual();
   document.getElementById("chem-math").innerHTML =
-    "Feed = " + mgd.toFixed(4) + " MGD x " + state.targetDose.toFixed(1) + " mg/L x 8.34 = " + lbsDay.toFixed(3) + " lbs/day<br>" +
-    "12.5% Hypo = " + lbsDay.toFixed(3) + " GPD | Free Residual: " + freeRes.toFixed(2) + " mg/L (Storms Dialed: " + state.stormsDialedCount + "/3)";
+    "Feed = " + mgd.toFixed(4) + " MGD x " + state.targetDose.toFixed(1) + " mg/L x 8.34 = " + lbsPerDay.toFixed(3) + " lbs/day<br />" +
+    "12.5% Hypo = " + hypoGpd.toFixed(3) + " GPD | Free Residual: " + freeRes.toFixed(2) + " mg/L";
 
   for (const g of CHEM_GEAR) {
-    const btn = document.getElementById("buy-gear-" + g.id);
+    const owned = !!state.gear[g.id];
+    const buyBtn = document.getElementById("buy-gear-" + g.id);
     const lbl = document.getElementById("lbl-gear-" + g.id);
-    if (state.gear[g.id]) {
-      btn.disabled = true;
-      lbl.textContent = "INSTALLED & CALIBRATED";
-    } else {
-      btn.disabled = state.cash < g.cost;
-      lbl.textContent = "Purchase Equipment";
-    }
+    if (lbl) lbl.textContent = owned ? "Installed" : "Purchase Equipment";
+    if (buyBtn) buyBtn.disabled = owned || state.cash < g.cost;
   }
 
-  // SCADA Tab
+  /* SCADA Tab */
   for (const sc of SCADA_CHALLENGES) {
-    const unlocked = state.scadaUnlocked[sc.id];
-    const enabled = state.scadaEnabled[sc.id];
-    document.getElementById("sc-status-" + sc.id).textContent = unlocked ? "UNLOCKED" : "LOCKED";
-    const btn = document.getElementById("sc-toggle-" + sc.id);
-    btn.disabled = !unlocked;
-    document.getElementById("sc-btn-lbl-" + sc.id).textContent = unlocked ? "Toggle Relay Automation" : "Complete Challenge to Unlock";
-    document.getElementById("sc-btn-state-" + sc.id).textContent = unlocked ? (enabled ? "ACTIVE" : "PAUSED") : "LOCKED";
+    const unlocked = !!state.scadaUnlocked[sc.id];
+    const enabled = !!state.scadaEnabled[sc.id];
+    const statusEl = document.getElementById("sc-status-" + sc.id);
+    const btnEl = document.getElementById("sc-toggle-" + sc.id);
+    const lblEl = document.getElementById("sc-btn-lbl-" + sc.id);
+    const stateEl = document.getElementById("sc-btn-state-" + sc.id);
+    if (statusEl) statusEl.textContent = unlocked ? "UNLOCKED" : "LOCKED";
+    if (btnEl) btnEl.disabled = !unlocked;
+    if (lblEl) lblEl.textContent = unlocked ? "Toggle Relay" : "Complete Challenge to Unlock";
+    if (stateEl) stateEl.textContent = unlocked && enabled ? "ON" : "OFF";
   }
 
-  // DEP License Prestige Tab
-  let currentRank = DEP_RANKS[0].title;
-  for (const r of DEP_RANKS) {
-    if (state.credits >= r.minCredits) currentRank = r.title;
-  }
+  /* License Tab */
   const pending = getPendingCredits();
-  document.getElementById("dep-rank-title").textContent = currentRank;
-  document.getElementById("dep-mult-tag").textContent =
-    "+" + (state.credits * 25) + "% Flow / +" + (state.credits * 20) + "% Rate";
-  document.getElementById("dep-math").innerHTML =
-    "Lifetime Treated: " + fmtNum(state.lifetimeWater) + " gal (" + (state.lifetimeWater / 1e6).toFixed(4) + " MG)<br>" +
-    "Pending Credits: +" + pending + " Credits (Requires 50K gal lifetime)";
-
-  const pBtn = document.getElementById("btn-prestige");
-  pBtn.disabled = pending <= 0;
-  pBtn.textContent = "APPLY FOR LICENSE UPGRADE (+" + pending + " CREDITS)";
-
-  document.getElementById("state-select").value = state.stateAgency;
+  document.getElementById("dep-rank-title").textContent = getCurrentRank();
+  document.getElementById("dep-mult-tag").textContent = "+" + (state.credits * 25) + "% Flow / +" + (state.credits * 20) + "% Rate";
+  document.getElementById("dep-math").textContent =
+    "Lifetime Treated: " + fmtNum(state.lifetimeWater) + " gal | Pending Credits: +" + pending + " (Requires 50K gal)";
+  const prestigeBtn = document.getElementById("btn-prestige");
+  prestigeBtn.disabled = pending <= 0;
+  prestigeBtn.textContent = "APPLY FOR LICENSE UPGRADE (+" + pending + " CREDITS)";
   document.getElementById("ceu-tag").textContent = "CEU Mult: " + (1 + state.ceuCount * 0.10).toFixed(2) + "x";
-  renderQuizBox();
 }
 
-function renderQuizBox() {
-  const container = document.getElementById("quiz-container");
-  const now = Date.now();
-  if (now < state.nextQuizTime) {
-    const rem = Math.ceil((state.nextQuizTime - now) / 1000);
-    container.innerHTML = '<div class="card-math">Next CEU exam module available in ' + rem + 's...</div>';
-    container.dataset.renderedIdx = -1;
-    return;
-  }
-  const qObj = QUIZ_BANK[state.quizIdx % QUIZ_BANK.length];
-  if (container.dataset.renderedIdx == state.quizIdx && container.querySelector(".quiz-opt")) return;
-  container.dataset.renderedIdx = state.quizIdx;
-  let optsHtml = '<div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:10px;">' + qObj.q + '</div>';
-  for (let i = 0; i < qObj.opts.length; i++) {
-    optsHtml += '<button class="quiz-opt" onclick="answerQuiz(' + i + ')">' + qObj.opts[i] + '</button>';
-  }
-  container.innerHTML = optsHtml;
-}
+/* Initialization & Event Listeners */
+function bindEvents() {
+  document.getElementById("btn-stroke").addEventListener("click", strokePump);
+  document.getElementById("btn-sell").addEventListener("click", sellWater);
+  document.getElementById("btn-autosell").addEventListener("click", toggleAutoSell);
+  document.getElementById("btn-prestige").addEventListener("click", function() { triggerPrestige(false); });
 
-/* Player Actions */
-document.getElementById("btn-stroke").addEventListener("click", function() {
-  const gal = CYLINDERS[state.cylinderIdx].gal;
-  state.water += gal;
-  state.lifetimeWater += gal;
-  updateUI();
-});
-
-document.getElementById("btn-sell").addEventListener("click", function() {
-  if (state.water <= 0) return;
-  state.cash += state.water * getEffectiveRatePerGallon();
-  state.water = 0;
-  updateUI();
-});
-
-document.getElementById("btn-autosell").addEventListener("click", function() {
-  if (!state.gear.auto_meter) {
-    showToast("Install the Badger M25 Inline Totalizer in Chem first.");
-    return;
-  }
-  state.autoSellOn = !state.autoSellOn;
-  updateUI();
-});
-
-function upgradeCylinder() {
-  const next = CYLINDERS[state.cylinderIdx + 1];
-  if (!next || state.cash < next.cost) return;
-  state.cash -= next.cost;
-  state.cylinderIdx += 1;
-  updateUI();
-}
-
-function buyPump(id) {
-  const p = PUMPS.find(function(x) { return x.id === id; });
-  const owned = state.pumps[id] || 0;
-  const cost = p.baseCost * Math.pow(p.costMult, owned);
-  if (state.cash < cost) return;
-  state.cash -= cost;
-  state.pumps[id] = owned + 1;
-  updateUI();
-}
-
-function buyTrainStage(id) {
-  const tr = TRAIN_STAGES.find(function(x) { return x.id === id; });
-  const owned = state.train[id] || 0;
-  const cost = tr.baseCost * Math.pow(tr.costMult, owned);
-  if (state.cash < cost) return;
-  state.cash -= cost;
-  state.train[id] = owned + 1;
-  if (id === "dual_filter" && state.train[id] === 6) {
-    showToast("6 Dual-Media Filters Online! Type I Ultrapure RO/EDI Loop Unlocked!");
-  }
-  updateUI();
-}
-
-function buyGear(id) {
-  const g = CHEM_GEAR.find(function(x) { return x.id === id; });
-  if (!g || state.gear[id] || state.cash < g.cost) return;
-  state.cash -= g.cost;
-  state.gear[id] = true;
-  if (id === "auto_meter") state.autoSellOn = true;
-  updateUI();
-}
-
-function toggleScada(id) {
-  if (!state.scadaUnlocked[id]) return;
-  state.scadaEnabled[id] = !state.scadaEnabled[id];
-  updateUI();
-}
-
-document.getElementById("upw-slider").addEventListener("input", function(e) {
-  state.upwDiversion = parseInt(e.target.value, 10);
-  updateUI();
-});
-
-document.getElementById("dose-slider").addEventListener("input", function(e) {
-  state.targetDose = parseFloat(e.target.value);
-  updateUI();
-});
-
-document.getElementById("state-select").addEventListener("change", function(e) {
-  state.stateAgency = e.target.value;
-  updateUI();
-});
-
-function answerQuiz(idx) {
-  const qObj = QUIZ_BANK[state.quizIdx % QUIZ_BANK.length];
-  if (idx === qObj.ans) {
-    state.ceuCount += 1;
-    state.nextQuizTime = Date.now() + 25000;
-    showToast("Correct! " + qObj.exp + " (+10% Permanent CEU Mult)");
-  } else {
-    state.nextQuizTime = Date.now() + 12000;
-    showToast("Incorrect. " + qObj.exp + " Try again in 12s.");
-  }
-  state.quizIdx += 1;
-  document.getElementById("quiz-container").dataset.renderedIdx = -1;
-  updateUI();
-}
-
-function triggerPrestige(isAuto) {
-  const earned = getPendingCredits();
-  if (earned <= 0) return;
-  state.credits += earned;
-  state.water = 0;
-  state.lifetimeWater = 0;
-  state.cylinderIdx = 0;
-  state.upwDiversion = 0;
-  for (const k in state.pumps) state.pumps[k] = 0;
-  for (const k in state.train) state.train[k] = 0;
-  for (const k in state.gear) state.gear[k] = false;
-  state.cash = 0;
-  state.autoSellOn = false;
-  showToast((isAuto ? "SCADA Auto-Prestige: " : "License Upgraded! ") + "Earned +" + earned + " Credits.");
-  saveState();
-  updateUI();
-}
-
-document.getElementById("btn-prestige").addEventListener("click", function() {
-  triggerPrestige(false);
-});
-
-document.getElementById("btn-hard-reset").addEventListener("click", function() {
-  localStorage.removeItem("mgd_water_save_v4");
-  state = structuredClone(DEFAULT_STATE);
-  updateUI();
-  showToast("Save wiped. Starting fresh at the Byson Model 1900 pitcher pump.");
-});
-
-document.querySelectorAll(".nav-btn").forEach(function(btn) {
-  btn.addEventListener("click", function() {
-    document.querySelectorAll(".nav-btn").forEach(function(b) { b.classList.remove("active"); });
-    document.querySelectorAll(".tab-view").forEach(function(v) { v.classList.remove("active"); });
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.tab).classList.add("active");
+  const doseSlider = document.getElementById("dose-slider");
+  doseSlider.value = state.targetDose;
+  doseSlider.addEventListener("input", function(e) {
+    state.targetDose = parseFloat(e.target.value);
+    updateUI();
   });
-});
 
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(function() {});
+  const upwSlider = document.getElementById("upw-slider");
+  upwSlider.value = state.upwDiversion;
+  upwSlider.addEventListener("input", function(e) {
+    state.upwDiversion = parseInt(e.target.value, 10) || 0;
+    updateUI();
+  });
+
+  const stateSelect = document.getElementById("state-select");
+  stateSelect.value = state.stateAgency;
+  stateSelect.addEventListener("change", function(e) {
+    state.stateAgency = e.target.value;
+    updateUI();
+  });
+
+  document.getElementById("btn-hard-reset").addEventListener("click", function() {
+    if (confirm("Wipe all save data and reset H2Oh No! completely?")) {
+      localStorage.removeItem("mgd_water_save_v4");
+      state = structuredClone(DEFAULT_STATE);
+      renderQuiz();
+      updateUI();
+      showToast("Save data wiped.");
+    }
+  });
+
+  const navBtns = document.querySelectorAll(".nav-btn");
+  navBtns.forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      const targetId = btn.getAttribute("data-tab");
+      navBtns.forEach(function(b) { b.classList.remove("active"); });
+      document.querySelectorAll(".tab-view").forEach(function(tv) { tv.classList.remove("active"); });
+      btn.classList.add("active");
+      const targetEl = document.getElementById(targetId);
+      if (targetEl) targetEl.classList.add("active");
+    });
+  });
 }
 
-/* Main Loop */
-renderStaticLists();
-applyOfflineProgress();
-updateUI();
-
-setInterval(function() {
+function gameTick() {
   const now = Date.now();
+  const dt = Math.min(2, Math.max(0, (now - (state.lastTick || now)) / 1000));
+  state.lastTick = now;
+
   if (now >= state.nextWeatherTime) {
     state.weatherIdx = (state.weatherIdx + 1) % WEATHER_EVENTS.length;
     state.nextWeatherTime = now + 90000;
-    const w = WEATHER_EVENTS[state.weatherIdx];
-    showToast("Weather Shift: " + w.name + " (Cl2 Demand: " + w.demand.toFixed(1) + " mg/L)");
+    showToast("Weather Shift: " + WEATHER_EVENTS[state.weatherIdx].name);
   }
 
-  const dt = 0.1;
   const gpm = getTotalGPM();
-  if (gpm > 0) {
-    const gal = (gpm / 60) * dt;
-    state.lifetimeWater += gal;
+  if (gpm > 0 && dt > 0) {
+    const galEarned = (gpm / 60) * dt;
+    state.lifetimeWater += galEarned;
     if (state.gear.auto_meter && state.autoSellOn) {
-      state.cash += gal * getEffectiveRatePerGallon();
+      state.cash += galEarned * getEffectiveRatePerGallon();
     } else {
-      state.water += gal;
+      state.water += galEarned;
     }
   }
 
   checkScadaChallenges();
-  updateUI();
-}, 100);
-
-setInterval(function() {
   runScadaAutomation();
-  saveState();
-}, 1500);
+  updateUI();
+}
+
+renderStaticLists();
+renderQuiz();
+bindEvents();
+applyOfflineProgress();
+updateUI();
+
+setInterval(gameTick, 250);
+setInterval(saveState, 5000);
